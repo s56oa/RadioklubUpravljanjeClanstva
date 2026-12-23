@@ -71,6 +71,7 @@ async def nastavitve_stran(request: Request, db: Session = Depends(get_db)) -> R
         return RedirectResponse(url="/clani", status_code=302)
 
     nas = {n.kljuc: n.vrednost for n in db.query(Nastavitev).all()}
+    smtp_geslo_shranjeno = bool(nas.pop("smtp_geslo", ""))
 
     # Za sezname zagotovi privzete vrednosti če še niso shranjene
     for kljuc, _, privzeto in KLJUCI_SEZNAM:
@@ -101,6 +102,7 @@ async def nastavitve_stran(request: Request, db: Session = Depends(get_db)) -> R
             "kljuci_seznam": KLJUCI_SEZNAM,
             "kljuci_upn": KLJUCI_UPN,
             "kljuci_smtp": KLJUCI_SMTP,
+            "smtp_geslo_shranjeno": smtp_geslo_shranjeno,
             "kartica_polja_vsa": KARTICA_POLJA_VSA,
             "kartica_polja_set": kartica_polja_set,
             "is_admin": True,
@@ -120,8 +122,12 @@ async def nastavitve_shrani(request: Request, db: Session = Depends(get_db), _cs
     form = await request.form()
 
     vse_kljuce = [k for k, _ in KLJUCI_KLUB] + [k for k, _, _ in KLJUCI_SEZNAM] + [k for k, _ in KLJUCI_UPN] + [k for k, _ in KLJUCI_SMTP]
+    spremenjeni = []
     for kljuc in vse_kljuce:
         vrednost = str(form.get(kljuc, "")).strip()
+        if kljuc == "smtp_geslo" and not vrednost and not form.get("izbrisi_smtp_geslo"):
+            continue
+        spremenjeni.append(kljuc)
         n = db.query(Nastavitev).filter(Nastavitev.kljuc == kljuc).first()
         if n:
             n.vrednost = vrednost
@@ -139,7 +145,7 @@ async def nastavitve_shrani(request: Request, db: Session = Depends(get_db), _cs
 
     db.commit()
 
-    spremenjeni = [k for k, _ in KLJUCI_KLUB] + [k for k, _, _ in KLJUCI_SEZNAM] + [k for k, _ in KLJUCI_UPN] + [k for k, _ in KLJUCI_SMTP] + ["kartica_polja"]
+    spremenjeni.append("kartica_polja")
     log_akcija(db, user["ime"], "nastavitve_urejene",
                f"Posodobljene nastavitve: {', '.join(spremenjeni)}",
                ip=request.client.host if request.client else None)

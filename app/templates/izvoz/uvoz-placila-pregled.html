@@ -110,6 +110,7 @@
 <div class="d-flex gap-2 mt-3">
   {% if za_uvoz %}
   <form method="post" action="/izvoz/uvozi-placila-potrdi">
+    <input type="hidden" name="uvoz_uuid" value="{{ uvoz_uuid }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
     <button type="submit" class="btn btn-info text-dark">
       <i class="bi bi-upload me-1"></i>Potrdi uvoz ({{ za_uvoz|length }} plačil)

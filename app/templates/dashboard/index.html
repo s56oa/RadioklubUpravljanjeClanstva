@@ -117,6 +117,16 @@ const tipiLabele = {{ tipi_labele | tojson }};
 const tipiVrednosti = {{ tipi_vrednosti | tojson }};
 const ureData = {{ ure_po_letu | tojson }};
 
+function nastaviBarveGrafov() {
+  const style = getComputedStyle(document.body);
+  Chart.defaults.color = style.getPropertyValue('--bs-secondary-color');
+  Chart.defaults.borderColor = style.getPropertyValue('--bs-border-color');
+  Chart.defaults.elements.arc.borderColor = style.getPropertyValue('--bs-body-bg');
+  Object.values(Chart.instances).forEach(chart => chart.update('none'));
+}
+nastaviBarveGrafov();
+document.addEventListener('themechange', nastaviBarveGrafov);
+
 // Pomočnik: obreži podatke na zadnjih n let (n=0 = vse)
 function filtrirajLeta(n) {
   if (n === 0 || leta.length <= n) return { l: leta, p: placilaData, u: ureData };

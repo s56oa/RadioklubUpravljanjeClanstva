@@ -142,10 +142,11 @@ def test_uvozi_akos_potrdi_posodobi_datum(client, db):
     assert "2039" in resp.text
 
     # Korak 2: potrditev
+    uvoz_uuid = re.search(r'name="uvoz_uuid" value="([^"]+)"', resp.text).group(1)
     csrf2 = re.search(r'<input[^>]*name="csrf_token"[^>]*value="([^"]+)"', resp.text).group(1)
     resp2 = client.post(
         "/izvoz/uvozi-akos-potrdi",
-        data={"csrf_token": csrf2},
+        data={"csrf_token": csrf2, "uvoz_uuid": uvoz_uuid},
     )
     assert resp2.status_code == 200
     assert "posodobljenih" in resp2.text
@@ -286,8 +287,9 @@ def test_uvozi_akos_api_potrdi(client, db):
     assert "2039" in resp.text
 
     # Korak 2: potrditev
+    uvoz_uuid = re.search(r'name="uvoz_uuid" value="([^"]+)"', resp.text).group(1)
     csrf2 = re.search(r'<input[^>]*name="csrf_token"[^>]*value="([^"]+)"', resp.text).group(1)
-    resp2 = client.post("/izvoz/uvozi-akos-api-potrdi", data={"csrf_token": csrf2})
+    resp2 = client.post("/izvoz/uvozi-akos-api-potrdi", data={"csrf_token": csrf2, "uvoz_uuid": uvoz_uuid})
     assert resp2.status_code == 200
     assert "posodobljenih" in resp2.text
 

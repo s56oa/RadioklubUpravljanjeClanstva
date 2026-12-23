@@ -13,8 +13,10 @@ python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 ## Testi
 
 ```bash
-python3 -m pytest tests/ -v
-# Pričakovano: 205 testov, 0 napak
+python3 -m pip install -r requirements-dev.txt
+python3 -m pip check
+python3 -m pytest tests/ -q -W error::DeprecationWarning
+# Preverjeno 23. 12. 2026 – 209 uspešnih testov brez opozoril
 ```
 
 ## Arhitektura
@@ -85,7 +87,9 @@ vrednost = request.session.pop("kljuc", None) # GET handler
 ## Deploy
 
 ```bash
-docker compose up -d   # Uporablja ghcr.io/s56oa/radioklubupravljanjeclanstva:latest
+# Pri aktivni vrstici image: ghcr.io/s56oa/radioklubupravljanjeclanstva:latest
+docker compose pull
+docker compose up -d --wait
 ```
 
 CI/CD: GitHub Actions gradi linux/amd64 + linux/arm64 ob push na `main` ali git tagu `vX.Y.Z`.

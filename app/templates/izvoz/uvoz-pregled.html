@@ -118,6 +118,7 @@
 <div class="d-flex gap-2 mt-3">
   {% if novi %}
   <form method="post" action="/izvoz/uvozi-potrdi">
+    <input type="hidden" name="uvoz_uuid" value="{{ uvoz_uuid }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
     <button type="submit" class="btn btn-warning">
       <i class="bi bi-upload me-1"></i>Potrdi uvoz ({{ novi|length }} članov)

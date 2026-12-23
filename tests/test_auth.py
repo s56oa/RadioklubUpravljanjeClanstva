@@ -17,6 +17,15 @@ def test_preveri_geslo_napacno():
     assert preveri_geslo("napacno", h) is False
 
 
+def test_bcrypt_meja_v_bajtih_in_stara_gesla():
+    geslo = "Ab1!" + "č" * 34
+    assert preveri_zahteve_gesla(geslo) is None
+    assert "72" in preveri_zahteve_gesla(geslo + "č")
+    stari_hash = hash_geslo(geslo)
+    assert preveri_geslo(geslo + "č", stari_hash)
+    assert not preveri_geslo("X" + geslo, stari_hash)
+
+
 def test_preveri_zahteve_gesla_prekratko():
     assert preveri_zahteve_gesla("Abc123!") is not None
 

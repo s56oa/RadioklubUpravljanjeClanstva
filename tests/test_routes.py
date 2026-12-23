@@ -1,10 +1,13 @@
+import io
 import json
 import re
 from datetime import date
 
+from openpyxl import Workbook
+
 from app.auth import hash_geslo
 from app.main import APP_VERSION
-from app.models import Uporabnik, Clan, Clanarina, Aktivnost
+from app.models import Uporabnik, Clan, Clanarina, Aktivnost, Nastavitev
 
 
 def _login_csrf(client, db, vloga="admin") -> str:
@@ -918,3 +921,76 @@ def test_login_rate_limit_per_username(client, db):
     )
     assert resp.status_code == 200
     assert "Preveč" in resp.text
+
+
+def test_predogledi_clanov_in_dvojniki(client, db):
+    csrf = _login_csrf(client, db)
+    db.add(Nastavitev(kljuc="uvoz_stolpec_ime", vrednost="Osebno ime"))
+    db.add(Nastavitev(kljuc="uvoz_placila_znesek", vrednost="Plačano EUR"))
+    db.commit()
+
+    def predogled(priimek):
+        wb = Workbook()
+        wb.active.append(["Priimek", "Osebno ime"])
+        wb.active.append([priimek, "Ana"])
+        wb.active.append([priimek.upper(), " ana "])
+        buf = io.BytesIO()
+        wb.save(buf)
+        resp = client.post("/izvoz/uvozi", data={"csrf_token": csrf},
+                           files={"datoteka": ("test.xlsx", buf.getvalue())})
+        assert "Preskočeni duplikati (1)" in resp.text
+        return re.search(r'name="uvoz_uuid" value="([^"]+)"', resp.text).group(1)
+
+    def potrdi(oznaka):
+        return client.post("/izvoz/uvozi-potrdi", data={"csrf_token": csrf, "uvoz_uuid": oznaka})
+
+    prvi = predogled("Novak")
+    drugi = predogled("Kovač")
+    assert "Predogled je potekel" in potrdi("").text
+    assert "Predogled je potekel" in client.post(
+        "/izvoz/uvozi-placila-potrdi", data={"csrf_token": csrf, "uvoz_uuid": prvi}
+    ).text
+    resp = potrdi(prvi)
+    assert 'value="Osebno ime"' in resp.text
+    assert 'value="Plačano EUR"' in resp.text
+    assert "1 uvoženih, 1 preskočenih" in resp.text
+    db.expire_all()
+    assert db.query(Clan).one().priimek == "Novak"
+    assert "Predogled je potekel" in potrdi(prvi).text
+    assert "1 uvoženih, 1 preskočenih" in potrdi(drugi).text
+    assert sorted(c.priimek for c in db.query(Clan)) == ["Kovač", "Novak"]
+
+
+def test_neveljaven_excel_ohrani_nastavitve(client, db):
+    csrf = _login_csrf(client, db)
+    db.add(Nastavitev(kljuc="uvoz_stolpec_ime", vrednost="Osebno ime"))
+    db.commit()
+    prazen = io.BytesIO()
+    Workbook().save(prazen)
+    for url in ("/izvoz/uvozi", "/izvoz/uvozi-placila"):
+        for podatki in (b"", b"pokvarjen xlsx", prazen.getvalue()):
+            resp = client.post(url, data={"csrf_token": csrf},
+                               files={"datoteka": ("test.xlsx", podatki)})
+            assert resp.status_code == 200
+            assert "Datoteke ni mogoče prebrati" in resp.text or "Datoteka je prazna" in resp.text
+            assert 'value="Osebno ime"' in resp.text
+    assert db.query(Clan).count() == 0
+
+
+def test_smtp_geslo_v_nastavitvah(client, db):
+    csrf = _login_csrf(client, db)
+    db.add(Nastavitev(kljuc="smtp_geslo", vrednost="testno-geslo"))
+    db.commit()
+    assert "testno-geslo" not in client.get("/nastavitve").text
+
+    def shrani(geslo, pricakovano, **dodatno):
+        resp = client.post("/nastavitve", data={"csrf_token": csrf, "smtp_geslo": geslo, **dodatno})
+        assert resp.status_code == 200
+        assert "testno-geslo" not in resp.text
+        assert "novo-geslo" not in resp.text
+        db.expire_all()
+        assert db.get(Nastavitev, "smtp_geslo").vrednost == pricakovano
+
+    shrani("", "testno-geslo")
+    shrani("novo-geslo", "novo-geslo")
+    shrani("", "", izbrisi_smtp_geslo="1")

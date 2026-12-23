@@ -45,11 +45,11 @@
           Vnesite <strong>eno vrednost na vrstico</strong>. Vrstni red se upošteva v obrazcih in izvozih.
         </p>
         {% for kljuc, opis, _ in kljuci_seznam %}
-        <div class="mb-4">
+        {% set vrstice = (nas.get(kljuc) or '').splitlines()|length %}
+        <div class="mb-3">
           <label class="form-label fw-semibold">{{ opis }}</label>
           <textarea name="{{ kljuc }}" class="form-control font-monospace"
-            rows="{{ nas.get(kljuc, '')|string|list|length + 2 }}"
-            style="min-height: 100px"
+            rows="{{ [5, [3, vrstice]|max]|min }}"
             placeholder="Ena vrednost na vrstico...">{{ nas.get(kljuc, '') }}</textarea>
           <div class="form-text">
             Trenutno: {{ nas.get(kljuc, '')|string|replace('\n', ', ') }}
@@ -95,7 +95,7 @@
       <div class="card-body">
         <p class="text-muted small mb-3">
           <i class="bi bi-info-circle me-1"></i>
-          Nastavitve za pošiljanje e-poštnih obvestil iz aplikacije. Geslo se shrani v bazo – priporočamo ločen račun z geslo za aplikacijo.
+          Nastavitve za pošiljanje e-poštnih obvestil iz aplikacije. Geslo se shrani v bazo. Priporočamo ločen račun z geslom za aplikacijo.
         </p>
         <div class="row g-3">
           {% for kljuc, opis in kljuci_smtp %}
@@ -106,6 +106,13 @@
               value="{{ nas.get(kljuc, '') }}"
               autocomplete="{% if kljuc == 'smtp_geslo' %}new-password{% else %}off{% endif %}"
               placeholder="{% if kljuc == 'smtp_port' %}587{% elif kljuc == 'smtp_nacin' %}starttls{% endif %}">
+            {% if kljuc == 'smtp_geslo' and smtp_geslo_shranjeno %}
+            <div class="form-text">Za ohranitev shranjenega gesla pustite polje prazno.</div>
+            <label class="form-check mt-1">
+              <input class="form-check-input" type="checkbox" name="izbrisi_smtp_geslo" value="1">
+              <span class="form-check-label small">Izbriši geslo, če je polje prazno</span>
+            </label>
+            {% endif %}
           </div>
           {% endfor %}
         </div>
