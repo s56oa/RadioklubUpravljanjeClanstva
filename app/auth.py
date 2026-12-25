@@ -1,3 +1,4 @@
+import hashlib
 import re
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -67,6 +68,22 @@ def preveri_totp(uporabnik, koda: str, zdaj: datetime | None = None) -> bool:
             uporabnik.totp_zadnji_korak = korak
             return True
     return False
+
+
+def odtis_gesla(uporabnik) -> str:
+    """Odtis trenutnega gesla za sejo: po menjavi gesla se stare seje ne ujemajo več."""
+    return hashlib.sha256(uporabnik.geslo_hash.encode()).hexdigest()[:32]
+
+
+def podatki_seje(uporabnik) -> dict:
+    """Podatki prijavljenega uporabnika, ki jih hrani seja."""
+    return {
+        "id": uporabnik.id,
+        "ime": uporabnik.ime_priimek or uporabnik.uporabnisko_ime,
+        "vloga": uporabnik.vloga,
+        "uporabnisko_ime": uporabnik.uporabnisko_ime,
+        "odtis": odtis_gesla(uporabnik),
+    }
 
 
 def get_user(request: Request) -> dict | None:

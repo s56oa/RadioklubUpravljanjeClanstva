@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import Uporabnik, ZaupljivaNaprava
-from ..auth import require_login, hash_geslo, preveri_geslo, preveri_zahteve_gesla, preveri_totp
+from ..auth import require_login, podatki_seje, hash_geslo, preveri_geslo, preveri_zahteve_gesla, preveri_totp
 from ..csrf import get_csrf_token, csrf_protect
 from ..audit_log import log_akcija
 from ..rate_limit import check_rate_limit, record_failed_attempt
@@ -129,6 +129,7 @@ async def spremeni_geslo(
 
     u.geslo_hash = hash_geslo(novo_geslo)
     db.commit()
+    request.session["uporabnik"] = podatki_seje(u)  # ostale seje so s tem odjavljene
 
     log_akcija(db, u.uporabnisko_ime, "geslo_spremenjeno",
                f"Uporabnik {u.uporabnisko_ime} spremenil geslo",

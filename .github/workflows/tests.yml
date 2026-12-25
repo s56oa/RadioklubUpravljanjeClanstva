@@ -55,6 +55,7 @@ jobs:
             if curl -fsS http://127.0.0.1:8000/login | grep -q 'name="csrf_token"'; then
               docker exec clanstvo-test python --version
               docker exec clanstvo-test python maintenance/backup_baze.py
+              docker exec clanstvo-test test -s /etc/ssl/certs/ca-certificates.crt   # preverjanje potrdil SMTP
               exit 0
             fi
             sleep 1

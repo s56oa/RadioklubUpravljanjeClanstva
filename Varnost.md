@@ -96,6 +96,9 @@ Od različice v1.3 so bile odpravljene CSRF zaščita, politika gesel, validacij
 | `Content-Disposition` sanitizacija za ZRS izvoz (šumniki v oznaki kluba so vračali 500); AKOS klic URL-kodira klicni znak; LIKE escape tudi v `/clani/iskanje` | ✅ | v1.29 |
 | SQLite backup prek Online Backup API (konsistenten posnetek, pot iz `DATABASE_URL`) | ✅ | v1.29 |
 | Nadgradnja odvisnosti: fastapi 0.141.1, starlette 1.6.0, python-multipart 0.0.32, uvicorn 0.53.0 (Dependabot #9–#17) | ✅ | v1.29 |
+| Menjava ali ponastavitev gesla odjavi vse ostale seje uporabnika (seja hrani odtis trenutnega gesla) | ✅ | v1.30 |
+| Nalaganje datotek: zahteva brez prijave ali nad 11 MB se zavrne, preden aplikacija prebere vsebino | ✅ | v1.30 |
+| SMTP (STARTTLS in SSL): preverjanje potrdila in imena strežnika | ✅ | v1.30 |
 
 ---
 
@@ -273,6 +276,7 @@ Potrditev zahteva administratorsko vlogo, veljaven žeton CSRF in identifikator 
 | v1.27 | CSRF v obrazcu za brisanje uporabnika (C1); odjava POST + CSRF (H1); rate limiting na profil operacijah (H2); per-username lockout (H3) |
 | v1.28 | python-multipart 0.0.27 (multipart DoS), pytest 9.0.3 (dev) |
 | v1.29 | Shranjeni XSS v JS atributih (`data-confirm` + globalni handler); CSP z nonce + SRI; `UserValidationMiddleware`; produkcijske zahteve ob zagonu (SECRET_KEY, ADMIN_GESLO); TOTP replay zaščita; bcrypt tudi za neobstoječega uporabnika; SMTP timeout + threadpool; admin ne more spremeniti lastne vloge; `PRAGMA foreign_keys=ON` + Alembic 010; brisanje skupin samo admin; razširjen audit log; ZRS Content-Disposition sanitizacija; AKOS URL-kodiranje; SQLite backup API; fastapi 0.141.1 / starlette 1.6.0 / python-multipart 0.0.32 / uvicorn 0.53.0 |
+| v1.30 | Odjava ostalih sej ob menjavi gesla; zavrnitev neprijavljenega in prevelikega nalaganja pred branjem; preverjanje potrdila SMTP strežnika; pripete odvisnosti s kontrolnimi vsotami (N5); besedilo v izvozih ne postane formula |
 
 ---
 

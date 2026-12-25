@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..database import get_db
 from ..models import Uporabnik, ZaupljivaNaprava, VLOGE
-from ..auth import require_login, is_admin, hash_geslo, preveri_zahteve_gesla
+from ..auth import require_login, podatki_seje, is_admin, hash_geslo, preveri_zahteve_gesla
 from ..csrf import get_csrf_token, csrf_protect
 from ..audit_log import log_akcija
 
@@ -189,6 +189,8 @@ async def reset_geslo(request: Request, uid: int, db: Session = Depends(get_db),
     novo_geslo = _generiraj_geslo(16)
     u.geslo_hash = hash_geslo(novo_geslo)
     db.commit()
+    if user.get("id") == uid:
+        request.session["uporabnik"] = podatki_seje(u)
     ip = request.client.host if request.client else None
     log_akcija(db, user.get("uporabnisko_ime") if user else None, "geslo_ponastavljeno",
                f"Začasno geslo generirano za: {u.uporabnisko_ime}", ip=ip)
@@ -255,6 +257,8 @@ async def uredi_shrani(
     u.vloga = vloga if vloga in VLOGE else "bralec"
     u.aktiven = aktiven == "da"
     db.commit()
+    if user.get("id") == uid:
+        request.session["uporabnik"] = podatki_seje(u)
     ip = request.client.host if request.client else None
     log_akcija(db, user.get("uporabnisko_ime") if user else None, "uporabnik_urejen",
                f"Uporabnik urejen: {u.uporabnisko_ime} (vloga={u.vloga}, aktiven={u.aktiven})", ip=ip)

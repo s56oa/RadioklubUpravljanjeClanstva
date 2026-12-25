@@ -334,3 +334,80 @@ def test_neveljavne_delovne_ure(admin, db, ure):
 def test_audit_zapise_uporabnisko_ime(admin, db):
     admin.post("/profil/odjavi-naprave", data={"csrf_token": _csrf(admin)})
     assert db.query(AuditLog).filter_by(akcija="naprave_odjava").one().uporabnik == "skrbnik"
+
+
+# --- Varnostni pregled ------------------------------------------------------
+
+def _seja(client, ime="skrbnik", geslo=GESLO):
+    from fastapi.testclient import TestClient
+    c = TestClient(client.app)
+    c.post("/login", data={"csrf_token": _csrf(c, "/login"), "uporabnisko_ime": ime, "geslo": geslo})
+    return c
+
+
+def _prijavljen(c) -> bool:
+    return c.get("/clani", follow_redirects=False).status_code == 200
+
+
+def test_menjava_gesla_odjavi_ostale_seje(admin):
+    druga = _seja(admin)
+    assert _prijavljen(druga)
+    novo = "Drugo-geslo-5678!X"
+    admin.post("/profil/geslo", data={"csrf_token": _csrf(admin), "staro_geslo": GESLO,
+                                      "novo_geslo": novo, "novo_geslo2": novo})
+    assert _prijavljen(admin) and not _prijavljen(druga)
+
+
+@pytest.mark.parametrize("dejanje", ["reset-geslo", "uredi"])
+def test_administratorjeva_menjava_gesla_odjavi_uporabnika(admin, db, dejanje):
+    u = Uporabnik(uporabnisko_ime="bralec", geslo_hash=hash_geslo(GESLO), vloga="bralec", aktiven=True)
+    db.add(u)
+    db.commit()
+    seja = _seja(admin, "bralec")
+    assert _prijavljen(seja)
+    admin.post(f"/uporabniki/{u.id}/{dejanje}", data={"csrf_token": _csrf(admin), "novo_geslo": "Drugo-geslo-5678!X"})
+    assert not _prijavljen(seja) and _prijavljen(admin)
+
+
+def test_administrator_ostane_prijavljen_po_menjavi_lastnega_gesla(admin, db):
+    uid = db.query(Uporabnik).one().id
+    admin.post(f"/uporabniki/{uid}/uredi", data={"csrf_token": _csrf(admin), "vloga": "admin",
+                                                 "novo_geslo": "Drugo-geslo-5678!X"})
+    assert _prijavljen(admin)
+
+
+@pytest.mark.parametrize("pot", ["/izvoz/uvozi", "/izvoz/uvozi-akos", "/izvoz/uvozi-placila"])
+def test_nalaganje_brez_prijave_se_zavrne_pred_branjem(client, pot, monkeypatch):
+    from starlette.requests import Request
+    monkeypatch.setattr(Request, "form", lambda *a, **k: pytest.fail("telo zahteve je bilo prebrano"))
+    odgovor = client.post(pot, files={"datoteka": ("x.xlsx", b"0" * 1000)}, follow_redirects=False)
+    assert odgovor.headers["location"] == "/login"
+
+
+def test_nalaganje_je_omejeno_ze_pred_branjem(admin):
+    def odgovor(**kw):
+        return admin.post("/izvoz/uvozi", follow_redirects=False, **kw).status_code
+    assert odgovor(content=b"", headers={"content-length": str(12 * 1024 * 1024)}) == 413
+    assert odgovor(content=iter([b"x"])) == 411
+    assert odgovor(content=b"", headers={"content-length": "abc"}) == 411
+
+
+@pytest.mark.parametrize("nacin", ["starttls", "ssl"])
+def test_smtp_preveri_potrdilo_streznika(db, monkeypatch, nacin):
+    import ssl
+    from app import email
+    konteksti = []
+
+    class Smtp:
+        def __init__(self, *a, context=None, **k): konteksti.append(context)
+        def __enter__(self): return self
+        def __exit__(self, *a): pass
+        def ehlo(self): pass
+        def starttls(self, context=None): konteksti.append(context)
+        def send_message(self, m): pass
+
+    monkeypatch.setattr(email.smtplib, "SMTP", Smtp)
+    monkeypatch.setattr(email.smtplib, "SMTP_SSL", Smtp)
+    email.posli_email(_clan(db, elektronska_posta="a@example.org"), "Z", "T", 2026,
+                      {"host": "h", "port": 1, "nacin": nacin, "uporabnik": "", "geslo": "", "od": "k@example.org"}, db)
+    assert konteksti[-1].verify_mode == ssl.CERT_REQUIRED and konteksti[-1].check_hostname
