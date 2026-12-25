@@ -1,0 +1,27 @@
+version: 2
+updates:
+  # Python (requirements*.in -> requirements*.txt s kontrolnimi vsotami)
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      python:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # Prehod na novo različico Pythona (npr. 3.14 -> 3.15) naredimo ročno
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: monthly
+    ignore:
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]

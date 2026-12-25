@@ -38,7 +38,7 @@ Brskalnik
 [Nginx reverse proxy]   ← opcijsko, za HTTPS in javni dostop
     │
     ▼
-FastAPI (uvicorn)       ← Python 3.12, port 8000
+FastAPI (uvicorn)       ← Python 3.14, port 8000
     │
     ├── Jinja2 templates  ← server-side rendering
     ├── SQLAlchemy ORM    ← dostop do baze
@@ -53,7 +53,7 @@ FastAPI (uvicorn)       ← Python 3.12, port 8000
 
 | Komponenta | Tehnologija | Verzija |
 |------------|-------------|---------|
-| Backend | Python + FastAPI | 3.12 / 0.168.4 |
+| Backend | Python + FastAPI | 3.14 / 0.168.5 |
 | Spletno ogrodje ASGI | Starlette | 1.11.2 |
 | Obrazci in datoteke | python-multipart / aiofiles | 0.0.37 / 25.1.0 |
 | Odjemalec za AKOS | HTTPX | 0.29.0 |
@@ -126,8 +126,8 @@ UpravljanjeClanstva/
 ├── alembic.ini
 ├── Dockerfile
 ├── docker-compose.yml
-├── requirements.txt
-├── requirements-dev.txt
+├── requirements.in, requirements-dev.in    – neposredne odvisnosti (urejamo ročno)
+├── requirements.txt, requirements-dev.txt  – vse različice s kontrolnimi vsotami (ustvari uv)
 └── .env.example
 ```
 
@@ -145,11 +145,11 @@ UpravljanjeClanstva/
 | Mac ARM | Docker Desktop 4.x (Apple Silicon) |
 | Synology NAS Intel | DSM 7.2+, Container Manager 2.x |
 
-> **Raspberry Pi Zero in Pi 1** nista podprta – Python 3.12 slim image ne podpira ARMv6.
+> **Raspberry Pi Zero in Pi 1** nista podprta – Python 3.14 slim image ne podpira ARMv6.
 
 ### Za lokalni razvoj (brez Dockerja)
 
-- Python 3.12+
+- Python 3.14+
 - pip
 
 ---
@@ -261,7 +261,7 @@ docker compose version
 
 #### Prilagoditev Dockerfila (ni potrebna)
 
-`python:3.12-slim` je **multi-arch** image in podpira ARM64 nativno – ni treba spreminjati `Dockerfile`.
+`python:3.14-slim` je **multi-arch** image in podpira ARM64 nativno – ni treba spreminjati `Dockerfile`.
 
 #### Zagon aplikacije
 
@@ -318,7 +318,7 @@ docker compose logs -f
 
 Aplikacija je dostopna na `http://localhost:8000`.
 
-> `python:3.12-slim` vsebuje ARM64 plast – gradnja je nativna in hitra (< 1 min na M-čipu).
+> `python:3.14-slim` vsebuje ARM64 plast – gradnja je nativna in hitra (< 1 min na M-čipu).
 
 #### Samodejni zagon
 
@@ -929,7 +929,7 @@ Migracije baze se izvedejo samodejno ob zagonu prek Alembic (`_run_migrations()`
 
 Vsak push na vejo `main` samodejno sproži GitHub Actions workflow (`.github/workflows/docker-publish.yml`), ki:
 
-1. Požene vse teste (`.github/workflows/tests.yml`) – če kateri ne uspe, se slika **ne** zgradi in ne objavi
+1. Požene vse teste in poskusno zažene Docker sliko (`.github/workflows/tests.yml`) – če kaj ne uspe, se slika **ne** zgradi in ne objavi
 2. Zgradi Docker image za **linux/amd64** in **linux/arm64** (Raspberry Pi)
 3. Potisne image v **GitHub Container Registry (GHCR)**: `ghcr.io/s56oa/radioklubupravljanjeclanstva`
 4. Označi image z `main` (push na vejo `main`, za preizkušanje) oziroma z verzijsko oznako in `latest` (git tag izdaje `vX.Y.Z`)
@@ -1317,11 +1317,22 @@ pip install pip-audit
 pip-audit -r requirements.txt
 ```
 
+### Posodabljanje odvisnosti
+
+Neposredne odvisnosti so v `requirements.in` in `requirements-dev.in`. Datoteki `requirements.txt` in `requirements-dev.txt` ustvari [uv](https://docs.astral.sh/uv/); vsebujeta točne različice vseh paketov in kontrolne vsote SHA-256, zato ju ne urejajte ročno. `pip` ob namestitvi zavrne paket, katerega vsebina se ne ujema.
+
+```bash
+uv pip compile --upgrade --universal --python-version 3.14 --generate-hashes requirements.in -o requirements.txt
+uv pip compile --upgrade --universal --python-version 3.14 --generate-hashes -c requirements.txt requirements-dev.in -o requirements-dev.txt
+```
+
+Dependabot (`.github/dependabot.yml`) mesečno predlaga posodobitve za Python pakete, GitHub Actions in Docker sliko. Knjižnic s CDN ne spremlja: ob ročni nadgradnji je treba preračunati tudi SRI (glej `Varnost.md`, N7).
+
 ---
 
 ## 12. Testi
 
-Odvisnosti za razvoj v `requirements-dev.txt` vključujejo `requirements.txt`, pytest 9.2.0 in httpx2 2.18.1 ali novejši. Starlette 1.11.2 je odpravil opozorilo o zastarelem imenu `anyio.abc.BlockingPortal` v testnem odjemalcu. Dne 23. 12. 2026 je vseh 209 testov uspelo brez opozoril.
+Odvisnosti za razvoj v `requirements-dev.txt` vključujejo vse odvisnosti aplikacije, pytest 9.2.0 in httpx2 2.18.2. Starlette 1.11.2 je odpravil opozorilo o zastarelem imenu `anyio.abc.BlockingPortal` v testnem odjemalcu. Dne 25. 12. 2026 je vseh 209 testov na Pythonu 3.14 uspelo brez opozoril.
 
 Teste zaženite v ločeni razvojni kopiji ali začasnem vsebniku. Zagon aplikacije med testi počisti začasne datoteke v `data/tmp/`.
 
