@@ -7,16 +7,19 @@ Deluje v brskalniku, gostuje na Windows, Linux, Mac, Synology NAS ali Raspberry 
 
 ---
 
-## Hitra namestitev (2 koraka)
+Za zagon lokalnih sprememb sledite [navodilom za razvoj](#razvoj-in-lokalni-build). [Pregled sprememb](Izboljsave.md#neizdane-spremembe) vključuje temno temo, predlogo za uvoz članov in posodobitve odvisnosti.
 
-Ne potrebujete klonirati repozitorija. Dovolj sta **dve datoteki**.
+## Hitra namestitev z objavljeno sliko
+
+Za namestitev iz registra GHCR potrebujete **dve konfiguracijski datoteki**.
 
 ### 1. Prenesite konfiguracijski datoteki
 
 **Linux / macOS / Windows (PowerShell):**
 
 ```bash
-mkdir radioklub-clanstvo && cd radioklub-clanstvo
+mkdir radioklub-clanstvo
+cd radioklub-clanstvo
 
 # docker-compose.yml
 curl -fsSL https://raw.githubusercontent.com/s56oa/RadioklubUpravljanjeClanstva/main/docker-compose.yml -o docker-compose.yml
@@ -27,7 +30,7 @@ curl -fsSL https://raw.githubusercontent.com/s56oa/RadioklubUpravljanjeClanstva/
 
 ### 2. Nastavite `.env` in zaženite
 
-Uredite `.env` (obvezno samo prvi dve vrstici):
+V `docker-compose.yml` pod `clanstvo` vključite `image: ghcr.io/s56oa/radioklubupravljanjeclanstva:latest` in zakomentirajte `build: .`, če je aktiven. V `.env` nastavite naključni ključ in začetno geslo administratorja (največ 72 bajtov UTF-8).
 
 ```ini
 SECRET_KEY=<generirajte: python3 -c "import secrets; print(secrets.token_urlsafe(32))">
@@ -35,17 +38,11 @@ ADMIN_GESLO=<varno-geslo>
 OKOLJE=produkcija
 ```
 
+Pred prvim zagonom ustvarite mapo `data` z ukazom `mkdir data`. Aplikacija vanjo zapisuje bazo in dnevnik. Če se ob zagonu pojavi `Permission denied: '/app/data/app.log'`, [preverite lastništvo mape](Tehnicna-dokumentacija.md#pravice-za-mapo-data).
+
 ```bash
-# Linux / macOS:
-mkdir -p data && chmod 777 data
-
-# Windows (PowerShell):
-mkdir data
-
-docker compose up -d
+docker compose up -d --wait
 ```
-
-> **Windows:** Na Windows `chmod` ni potreben — Docker Desktop z WSL2 samodejno nastavi ustrezne pravice.
 
 Aplikacija je dostopna na: **http://localhost:8000**
 
@@ -55,10 +52,11 @@ Privzeti admin: `admin` / geslo iz `ADMIN_GESLO`. **Takoj po prijavi zamenjajte 
 
 ---
 
-## Posodobitev
+## Posodobitev objavljene slike
 
 ```bash
-docker compose pull && docker compose up -d
+docker compose pull
+docker compose up -d --wait
 ```
 
 Podatki v `./data/` ostanejo nespremenjeni. Migracije baze se izvedejo samodejno.
@@ -106,13 +104,24 @@ Podrobna navodila za vsako platformo: **[Tehnicna-dokumentacija.md](Tehnicna-dok
 git clone https://github.com/s56oa/RadioklubUpravljanjeClanstva.git
 cd RadioklubUpravljanjeClanstva
 
-# V docker-compose.yml zamenjaj vrstico image: z: build: .
-docker compose up -d --build
+# Samo ob prvi namestitvi
+cp .env.example .env
+mkdir -p data
 ```
 
-Za zagon testov:
+V `.env` nastavite `SECRET_KEY` in `ADMIN_GESLO`. V `docker-compose.yml` uporabite `build: .` in zakomentirajte `image:`. Po vsaki spremembi kode ali odvisnosti znova zgradite sliko.
 
 ```bash
-pip install -r requirements-dev.txt
-pytest tests/ -v
+docker compose up -d --build --wait
+docker compose ps
+```
+
+### Testi
+
+V ločeni razvojni kopiji s Pythonom 3.12 zaženite spodnje ukaze. `requirements-dev.txt` vključuje tudi odvisnosti aplikacije. Zadnji preverjeni zagon je uspešno opravil vseh 209 testov brez opozoril.
+
+```bash
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m pytest tests/ -q -W error::DeprecationWarning
 ```

@@ -2,6 +2,7 @@ import asyncio
 import io
 import json
 import os
+from pathlib import Path
 import re
 import sqlite3
 import tempfile
@@ -230,11 +231,10 @@ def _parse_excel_placila_pregled(
     vsebina: bytes, db: Session, mapping: dict[str, list[str]]
 ) -> tuple[list[dict], list[dict]]:
     """Parsira Excel plačil in vrne (za_uvoz, preskoceni) za predogled."""
-    ws, headers = _load_sheet(vsebina)
     za_uvoz:    list[dict] = []
     preskoceni: list[dict] = []
 
-    for row in ws.iter_rows(min_row=2):
+    for headers, row in _vrstice_excel(vsebina):
         ref_raw   = _col(row, headers, *mapping.get("referenca", [])) if mapping.get("referenca") else ""
         ref_id    = _parse_referenca(ref_raw)
         priimek   = _col(row, headers, *mapping["priimek"])
@@ -302,11 +302,10 @@ def _uvozi_placila_workbook(
     vsebina: bytes, db: Session, mapping: dict[str, list[str]]
 ) -> tuple[int, int]:
     """Uvozi plačila iz Excel. Vrne (uvozeni, preskoceni)."""
-    ws, headers = _load_sheet(vsebina)
     uvozeni  = 0
     preskoceni = 0
 
-    for row in ws.iter_rows(min_row=2):
+    for headers, row in _vrstice_excel(vsebina):
         ref_raw = _col(row, headers, *mapping.get("referenca", [])) if mapping.get("referenca") else ""
         ref_id  = _parse_referenca(ref_raw)
         priimek = _col(row, headers, *mapping["priimek"])
@@ -440,41 +439,51 @@ def _parse_datum_placila(row, headers, leto: int) -> date | None:
     return None
 
 
-def _load_sheet(vsebina: bytes):
-    """Naloži Excel in vrne (ws, headers)."""
-    wb = load_workbook(io.BytesIO(vsebina), data_only=True, read_only=True)
-    list_ime = None
-    for ime in wb.sheetnames:
-        if "ListaVsi" in ime or "Lista" in ime:
-            list_ime = ime
-            break
-    if not list_ime:
-        list_ime = wb.sheetnames[0]
-    ws = wb[list_ime]
-    headers = [cell.value for cell in ws[1]]
-    return ws, headers
+class NapakaExcel(ValueError):
+    pass
+
+
+def _vrstice_excel(vsebina: bytes):
+    """Napake pri odpiranju in lenem branju XLSX prestrežemo ob branju vrstic."""
+    try:
+        wb = load_workbook(io.BytesIO(vsebina), data_only=True, read_only=True)
+        try:
+            ime = next((ime for ime in wb.sheetnames if "Lista" in ime), wb.sheetnames[0])
+            rows = wb[ime].iter_rows()
+            headers = [cell.value for cell in next(rows, ())]
+            if not any(headers):
+                raise NapakaExcel("Datoteka je prazna ali nima naslovov stolpcev.")
+            for row in rows:
+                yield headers, row
+        finally:
+            wb.close()
+    except NapakaExcel:
+        raise
+    except Exception as exc:
+        raise NapakaExcel("Datoteke ni mogoče prebrati. Preverite, ali je veljavna datoteka .xlsx.") from exc
+
+
+def _vrstice_clanov(vsebina: bytes, db: Session, mapping: dict[str, list[str]]):
+    """Predogled in potrditev uporabita ista pravila za prepoznavanje dvojnikov."""
+    imena = {(priimek.strip().title(), ime.strip().title())
+             for priimek, ime in db.query(Clan.priimek, Clan.ime)}
+    for headers, row in _vrstice_excel(vsebina):
+        priimek = _col(row, headers, *mapping["priimek"]).title()
+        ime = _col(row, headers, *mapping["ime"]).title()
+        if not priimek or not ime:
+            continue
+        kljuc = (priimek, ime)
+        obstaja = kljuc in imena
+        imena.add(kljuc)
+        yield headers, row, priimek, ime, obstaja
 
 
 def _parse_excel_pregled(vsebina: bytes, db: Session, mapping: dict[str, list[str]]) -> tuple[list[dict], list[dict]]:
-    """Parsira Excel in vrne (novi, preskoceni) za predogled, brez pisanja v DB."""
-    ws, headers = _load_sheet(vsebina)
     tipi = get_tipi_clanstva(db)
     novi: list[dict] = []
     preskoceni: list[dict] = []
 
-    for row in ws.iter_rows(min_row=2):
-        priimek = _col(row, headers, *mapping["priimek"])
-        ime = _col(row, headers, *mapping["ime"])
-        if not priimek or not ime:
-            continue
-
-        priimek_n = priimek.strip().title()
-        ime_n = ime.strip().title()
-
-        obstaja = db.query(Clan).filter(
-            Clan.priimek == priimek_n, Clan.ime == ime_n
-        ).first()
-
+    for headers, row, priimek_n, ime_n, obstaja in _vrstice_clanov(vsebina, db, mapping):
         tip = _col(row, headers, *mapping["tip_clanstva"])
         if tip not in tipi:
             tip = tipi[0] if tipi else "Osebni"
@@ -497,23 +506,11 @@ def _parse_excel_pregled(vsebina: bytes, db: Session, mapping: dict[str, list[st
 
 def _uvozi_workbook(vsebina: bytes, db: Session, mapping: dict[str, list[str]]) -> tuple[int, int]:
     """Izvede dejanski uvoz članov iz Excel vsebine. Vrne (uvozeni, preskoceni)."""
-    ws, headers = _load_sheet(vsebina)
     tipi = get_tipi_clanstva(db)
     uvozeni = 0
     preskoceni = 0
 
-    for row in ws.iter_rows(min_row=2):
-        priimek = _col(row, headers, *mapping["priimek"])
-        ime = _col(row, headers, *mapping["ime"])
-        if not priimek or not ime:
-            continue
-
-        priimek_n = priimek.strip().title()
-        ime_n = ime.strip().title()
-
-        obstaja = db.query(Clan).filter(
-            Clan.priimek == priimek_n, Clan.ime == ime_n
-        ).first()
+    for headers, row, priimek_n, ime_n, obstaja in _vrstice_clanov(vsebina, db, mapping):
         if obstaja:
             preskoceni += 1
             continue
@@ -995,6 +992,41 @@ async def backup_db(request: Request, db: Session = Depends(get_db)) -> Response
     )
 
 
+def _shrani_predogled(request: Request, vrsta: str, vsebina: bytes) -> str:
+    # V podpisani seji hranimo le omejeno število identifikatorjev za odprte zavihke.
+    predogledi = request.session.setdefault("_predogledi", {})
+    mapa = Path(TMP_DIR)
+    mapa.mkdir(parents=True, exist_ok=True)
+    oznaka = uuid_lib.uuid4().hex
+    pripona = "json" if vrsta == "akos_api" else "xlsx"
+    ime = f"{vrsta}_{oznaka}.{pripona}"
+    (mapa / ime).write_bytes(vsebina)
+    predogledi[oznaka] = ime
+    if len(predogledi) > 10:
+        staro_ime = predogledi.pop(next(iter(predogledi)))
+        (mapa / staro_ime).unlink(missing_ok=True)
+    return oznaka
+
+
+def _prevzemi_predogled(request: Request, vrsta: str, oznaka: str) -> bytes | None:
+    predogledi = request.session.get("_predogledi", {})
+    ime = predogledi.get(oznaka)
+    if not ime or not ime.startswith(f"{vrsta}_{oznaka}."):
+        return None
+    del predogledi[oznaka]
+    pot = Path(TMP_DIR) / ime
+    prevzeta = pot.with_name(f"{vrsta}_prevzeto_{oznaka}{pot.suffix}")
+    try:
+        # Samo ena sočasna potrditev lahko prevzame isto datoteko.
+        pot.rename(prevzeta)
+    except FileNotFoundError:
+        return None
+    try:
+        return prevzeta.read_bytes()
+    finally:
+        prevzeta.unlink(missing_ok=True)
+
+
 @router.get("/uvozi", response_class=HTMLResponse)
 async def uvozi_stran(request: Request, db: Session = Depends(get_db)) -> Response:
     user, redirect = require_login(request)
@@ -1003,6 +1035,10 @@ async def uvozi_stran(request: Request, db: Session = Depends(get_db)) -> Respon
     if not is_admin(user):
         return RedirectResponse(url="/izvoz", status_code=302)
 
+    return _stran_uvoza(request, db, user)
+
+
+def _stran_uvoza(request: Request, db: Session, user: dict, **sporocila: str) -> Response:
     nas = {n.kljuc: n.vrednost for n in db.query(Nastavitev).filter(
         Nastavitev.kljuc.like("uvoz_stolpec_%")
     ).all()}
@@ -1027,12 +1063,68 @@ async def uvozi_stran(request: Request, db: Session = Depends(get_db)) -> Respon
             "user": user,
             "is_admin": True,
             "kljuci_uvoz": KLJUCI_UVOZ,
+            **sporocila,
             "uvoz_nas": nas,
             "uvoz_shranjeno": request.query_params.get("uvoz_shranjeno") == "1",
             "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA,
             "placila_nas": placila_nas,
             "placila_shranjeno": request.query_params.get("placila_shranjeno") == "1",
         },
+    )
+
+
+@router.get("/uvozi/predloga.xlsx")
+def predloga_clanov(request: Request, db: Session = Depends(get_db)) -> Response:
+    user, redirect = require_login(request)
+    if redirect:
+        return redirect
+    if not is_admin(user):
+        return RedirectResponse(url="/izvoz", status_code=302)
+
+    mapping = _get_uvoz_mapping(db)
+    tipi = get_tipi_clanstva(db)
+    primer = {
+        "priimek": "Vzorčnik",
+        "ime": "Ana",
+        "klicni_znak": "S5TEST",
+        "tip_clanstva": tipi[0] if tipi else "Osebni",
+        "veljavnost_rd": date(2030, 6, 15),
+        "naslov_ulica": "Vzorčna ulica 1",
+        "naslov_posta": "6000 Koper",
+        "mobilni": "040 000 000",
+        "email": "ana@example.org",
+        "opombe": "Primer vnosa",
+    }
+    wb = Workbook()
+    wb.active.title = "ListaVsi"
+    vzorec = wb.create_sheet("Primer")
+    for ws in wb:
+        ws.freeze_panes = "C2"
+        for i, (polje, imena) in enumerate(mapping.items(), start=1):
+            if not imena:
+                continue
+            glava = ws.cell(1, i, imena[0])
+            glava.data_type = "s"
+            glava.font = Font(bold=True, color="FFFFFF")
+            glava.fill = PatternFill("solid", fgColor="203854")
+            stolpec = ws.column_dimensions[get_column_letter(i)]
+            vrednost = primer.get(polje)
+            stolpec.width = max(16, len(imena[0]) + 4, len(str(vrednost)) + 3)
+            if polje in ("mobilni", "telefon_doma"):
+                stolpec.number_format = "@"
+            if ws is vzorec and vrednost is not None:
+                celica = ws.cell(2, i, vrednost)
+                if isinstance(vrednost, str):
+                    celica.data_type = "s"
+                elif isinstance(vrednost, date):
+                    celica.number_format = "dd.mm.yyyy"
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return Response(
+        buf.getvalue(),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="predloga_clanov.xlsx"'},
     )
 
 
@@ -1075,16 +1167,8 @@ async def uvozi_pregled(
     if not is_admin(user):
         return RedirectResponse(url="/izvoz", status_code=302)
 
-    def _uvoz_err(napaka: str):
-        return templates.TemplateResponse(
-            request,
-            "izvoz/uvoz.html",
-            {"request": request, "user": user, "is_admin": True,
-             "napaka": napaka, "kljuci_uvoz": KLJUCI_UVOZ,
-             "uvoz_nas": {}, "uvoz_shranjeno": False,
-             "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA,
-             "placila_nas": {}, "placila_shranjeno": False},
-        )
+    def _uvoz_err(napaka: str) -> Response:
+        return _stran_uvoza(request, db, user, napaka=napaka)
 
     ime = (datoteka.filename or "").lower()
     if not any(ime.endswith(p) for p in DOVOLJENE_PRIPONE):
@@ -1095,20 +1179,20 @@ async def uvozi_pregled(
         return _uvoz_err("Datoteka je prevelika (max 10 MB).")
 
     mapping = _get_uvoz_mapping(db)
-    novi, preskoceni = _parse_excel_pregled(vsebina, db, mapping)
+    try:
+        novi, preskoceni = _parse_excel_pregled(vsebina, db, mapping)
+    except NapakaExcel as exc:
+        return _uvoz_err(str(exc))
+    if not novi and not preskoceni:
+        return _uvoz_err("Ni podatkov za uvoz. Preverite naslove stolpcev in izpolnjene vrstice.")
 
-    os.makedirs(TMP_DIR, exist_ok=True)
-    uvoz_uuid = str(uuid_lib.uuid4())
-    tmp_pot = os.path.join(TMP_DIR, f"{uvoz_uuid}.xlsx")
-    with open(tmp_pot, "wb") as f:
-        f.write(vsebina)
-
-    request.session["_uvoz_uuid"] = uvoz_uuid
+    uvoz_uuid = _shrani_predogled(request, "clani", vsebina)
 
     return templates.TemplateResponse(
         request,
         "izvoz/uvoz-pregled.html",
         {
+            "uvoz_uuid": uvoz_uuid,
             "request": request,
             "user": user,
             "is_admin": True,
@@ -1121,6 +1205,7 @@ async def uvozi_pregled(
 @router.post("/uvozi-potrdi", response_class=HTMLResponse)
 async def uvozi_potrdi(
     request: Request,
+    uvoz_uuid: str = Form(""),
     db: Session = Depends(get_db),
     _csrf: None = Depends(csrf_protect),
 ) -> Response:
@@ -1130,60 +1215,25 @@ async def uvozi_potrdi(
     if not is_admin(user):
         return RedirectResponse(url="/izvoz", status_code=302)
 
-    uvoz_uuid = request.session.get("_uvoz_uuid")
-
-    def _potrdi_err(napaka: str):
-        return templates.TemplateResponse(
-            request,
-            "izvoz/uvoz.html",
-            {"request": request, "user": user, "is_admin": True,
-             "napaka": napaka, "kljuci_uvoz": KLJUCI_UVOZ,
-             "uvoz_nas": {}, "uvoz_shranjeno": False,
-             "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA,
-             "placila_nas": {}, "placila_shranjeno": False},
+    vsebina = _prevzemi_predogled(request, "clani", uvoz_uuid)
+    if vsebina is None:
+        return _stran_uvoza(
+            request, db, user,
+            napaka="Predogled je potekel ali je že potrjen. Pripravite nov predogled.",
         )
 
-    if not uvoz_uuid:
-        return _potrdi_err("Seja je potekla. Prosim naložite datoteko znova.")
-
-    tmp_pot = os.path.join(TMP_DIR, f"{uvoz_uuid}.xlsx")
-    if not os.path.exists(tmp_pot):
-        return _potrdi_err("Začasna datoteka ni najdena. Prosim naložite datoteko znova.")
-
-    uvozeni = 0
-    preskoceni_st = 0
-    try:
-        with open(tmp_pot, "rb") as f:
-            vsebina = f.read()
-        mapping = _get_uvoz_mapping(db)
-        uvozeni, preskoceni_st = _uvozi_workbook(vsebina, db, mapping)
-        ip = request.client.host if request.client else None
-        log_akcija(
-            db, user.get("uporabnisko_ime") if user else None,
-            "uvoz_clanov",
-            f"{uvozeni} uvoženih, {preskoceni_st} preskočenih",
-            ip=ip,
-        )
-    finally:
-        if os.path.exists(tmp_pot):
-            os.remove(tmp_pot)
-        request.session.pop("_uvoz_uuid", None)
-
-    return templates.TemplateResponse(
-        request,
-        "izvoz/uvoz.html",
-        {
-            "request": request,
-            "user": user,
-            "is_admin": True,
-            "sporocilo": f"Uvoz zaključen: {uvozeni} uvoženih, {preskoceni_st} preskočenih (duplikati).",
-            "kljuci_uvoz": KLJUCI_UVOZ,
-            "uvoz_nas": {},
-            "uvoz_shranjeno": False,
-            "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA,
-            "placila_nas": {},
-            "placila_shranjeno": False,
-        },
+    mapping = _get_uvoz_mapping(db)
+    uvozeni, preskoceni_st = _uvozi_workbook(vsebina, db, mapping)
+    ip = request.client.host if request.client else None
+    log_akcija(
+        db, user.get("uporabnisko_ime") if user else None,
+        "uvoz_clanov",
+        f"{uvozeni} uvoženih, {preskoceni_st} preskočenih",
+        ip=ip,
+    )
+    return _stran_uvoza(
+        request, db, user,
+        sporocilo=f"Uvoz zaključen: {uvozeni} uvoženih, {preskoceni_st} preskočenih (duplikati).",
     )
 
 
@@ -1200,16 +1250,8 @@ async def uvozi_placila_pregled(
     if not is_admin(user):
         return RedirectResponse(url="/izvoz", status_code=302)
 
-    def _placila_err(napaka: str):
-        return templates.TemplateResponse(
-            request,
-            "izvoz/uvoz.html",
-            {"request": request, "user": user, "is_admin": True,
-             "napaka_placila": napaka, "kljuci_uvoz": KLJUCI_UVOZ,
-             "uvoz_nas": {}, "uvoz_shranjeno": False,
-             "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA,
-             "placila_nas": {}, "placila_shranjeno": False},
-        )
+    def _placila_err(napaka: str) -> Response:
+        return _stran_uvoza(request, db, user, napaka_placila=napaka)
 
     ime = (datoteka.filename or "").lower()
     if not any(ime.endswith(p) for p in DOVOLJENE_PRIPONE):
@@ -1220,20 +1262,20 @@ async def uvozi_placila_pregled(
         return _placila_err("Datoteka je prevelika (max 10 MB).")
 
     mapping = _get_uvoz_placila_mapping(db)
-    za_uvoz, preskoceni = _parse_excel_placila_pregled(vsebina, db, mapping)
+    try:
+        za_uvoz, preskoceni = _parse_excel_placila_pregled(vsebina, db, mapping)
+    except NapakaExcel as exc:
+        return _placila_err(str(exc))
+    if not za_uvoz and not preskoceni:
+        return _placila_err("Ni podatkov za uvoz. Preverite naslove stolpcev in izpolnjene vrstice.")
 
-    os.makedirs(TMP_DIR, exist_ok=True)
-    uvoz_uuid = str(uuid_lib.uuid4())
-    tmp_pot = os.path.join(TMP_DIR, f"{uvoz_uuid}.xlsx")
-    with open(tmp_pot, "wb") as f:
-        f.write(vsebina)
-
-    request.session["_placila_uuid"] = uvoz_uuid
+    uvoz_uuid = _shrani_predogled(request, "placila", vsebina)
 
     return templates.TemplateResponse(
         request,
         "izvoz/uvoz-placila-pregled.html",
         {
+            "uvoz_uuid": uvoz_uuid,
             "request": request,
             "user": user,
             "is_admin": True,
@@ -1246,6 +1288,7 @@ async def uvozi_placila_pregled(
 @router.post("/uvozi-placila-potrdi", response_class=HTMLResponse)
 async def uvozi_placila_potrdi(
     request: Request,
+    uvoz_uuid: str = Form(""),
     db: Session = Depends(get_db),
     _csrf: None = Depends(csrf_protect),
 ) -> Response:
@@ -1255,60 +1298,25 @@ async def uvozi_placila_potrdi(
     if not is_admin(user):
         return RedirectResponse(url="/izvoz", status_code=302)
 
-    uvoz_uuid = request.session.get("_placila_uuid")
-
-    def _potrdi_err(napaka: str):
-        return templates.TemplateResponse(
-            request,
-            "izvoz/uvoz.html",
-            {"request": request, "user": user, "is_admin": True,
-             "napaka_placila": napaka, "kljuci_uvoz": KLJUCI_UVOZ,
-             "uvoz_nas": {}, "uvoz_shranjeno": False,
-             "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA,
-             "placila_nas": {}, "placila_shranjeno": False},
+    vsebina = _prevzemi_predogled(request, "placila", uvoz_uuid)
+    if vsebina is None:
+        return _stran_uvoza(
+            request, db, user,
+            napaka_placila="Predogled je potekel ali je že potrjen. Pripravite nov predogled.",
         )
 
-    if not uvoz_uuid:
-        return _potrdi_err("Seja je potekla. Prosim naložite datoteko znova.")
-
-    tmp_pot = os.path.join(TMP_DIR, f"{uvoz_uuid}.xlsx")
-    if not os.path.exists(tmp_pot):
-        return _potrdi_err("Začasna datoteka ni najdena. Prosim naložite datoteko znova.")
-
-    uvozeni = 0
-    preskoceni_st = 0
-    try:
-        with open(tmp_pot, "rb") as f:
-            vsebina = f.read()
-        mapping = _get_uvoz_placila_mapping(db)
-        uvozeni, preskoceni_st = _uvozi_placila_workbook(vsebina, db, mapping)
-        ip = request.client.host if request.client else None
-        log_akcija(
-            db, user.get("uporabnisko_ime") if user else None,
-            "uvoz_placil",
-            f"{uvozeni} uvoženih, {preskoceni_st} preskočenih",
-            ip=ip,
-        )
-    finally:
-        if os.path.exists(tmp_pot):
-            os.remove(tmp_pot)
-        request.session.pop("_placila_uuid", None)
-
-    return templates.TemplateResponse(
-        request,
-        "izvoz/uvoz.html",
-        {
-            "request": request,
-            "user": user,
-            "is_admin": True,
-            "sporocilo_placila": f"Uvoz plačil zaključen: {uvozeni} uvoženih, {preskoceni_st} preskočenih.",
-            "kljuci_uvoz": KLJUCI_UVOZ,
-            "uvoz_nas": {},
-            "uvoz_shranjeno": False,
-            "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA,
-            "placila_nas": {},
-            "placila_shranjeno": False,
-        },
+    mapping = _get_uvoz_placila_mapping(db)
+    uvozeni, preskoceni_st = _uvozi_placila_workbook(vsebina, db, mapping)
+    ip = request.client.host if request.client else None
+    log_akcija(
+        db, user.get("uporabnisko_ime") if user else None,
+        "uvoz_placil",
+        f"{uvozeni} uvoženih, {preskoceni_st} preskočenih",
+        ip=ip,
+    )
+    return _stran_uvoza(
+        request, db, user,
+        sporocilo_placila=f"Uvoz plačil zaključen: {uvozeni} uvoženih, {preskoceni_st} preskočenih.",
     )
 
 
@@ -1488,16 +1496,7 @@ async def uvozi_akos_pregled(
         return RedirectResponse(url="/izvoz", status_code=302)
 
     def _akos_err(napaka: str) -> Response:
-        return templates.TemplateResponse(
-            request,
-            "izvoz/uvoz.html",
-            {
-                "request": request, "user": user, "is_admin": True,
-                "napaka_akos": napaka,
-                "kljuci_uvoz": KLJUCI_UVOZ, "uvoz_nas": {}, "uvoz_shranjeno": False,
-                "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA, "placila_nas": {}, "placila_shranjeno": False,
-            },
-        )
+        return _stran_uvoza(request, db, user, napaka_akos=napaka)
 
     ime = (datoteka.filename or "").lower()
     if not any(ime.endswith(p) for p in DOVOLJENE_PRIPONE):
@@ -1512,17 +1511,13 @@ async def uvozi_akos_pregled(
     except ValueError as e:
         return _akos_err(str(e))
 
-    os.makedirs(TMP_DIR, exist_ok=True)
-    uvoz_uuid = str(uuid_lib.uuid4())
-    tmp_pot = os.path.join(TMP_DIR, f"akos_{uvoz_uuid}.xlsx")
-    with open(tmp_pot, "wb") as f:
-        f.write(vsebina)
-    request.session["_akos_uuid"] = uvoz_uuid
+    uvoz_uuid = _shrani_predogled(request, "akos", vsebina)
 
     return templates.TemplateResponse(
         request,
         "izvoz/uvoz-akos-pregled.html",
         {
+            "uvoz_uuid": uvoz_uuid,
             "request": request, "user": user, "is_admin": True,
             "posodobljeni": posodobljeni,
             "brez_ujemanja": brez_ujemanja,
@@ -1535,6 +1530,7 @@ async def uvozi_akos_pregled(
 @router.post("/uvozi-akos-potrdi", response_class=HTMLResponse)
 async def uvozi_akos_potrdi(
     request: Request,
+    uvoz_uuid: str = Form(""),
     db: Session = Depends(get_db),
     _csrf: None = Depends(csrf_protect),
 ) -> Response:
@@ -1544,54 +1540,24 @@ async def uvozi_akos_potrdi(
     if not is_admin(user):
         return RedirectResponse(url="/izvoz", status_code=302)
 
-    uvoz_uuid = request.session.get("_akos_uuid")
-
-    def _potrdi_err(napaka: str) -> Response:
-        return templates.TemplateResponse(
-            request,
-            "izvoz/uvoz.html",
-            {
-                "request": request, "user": user, "is_admin": True,
-                "napaka_akos": napaka,
-                "kljuci_uvoz": KLJUCI_UVOZ, "uvoz_nas": {}, "uvoz_shranjeno": False,
-                "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA, "placila_nas": {}, "placila_shranjeno": False,
-            },
+    vsebina = _prevzemi_predogled(request, "akos", uvoz_uuid)
+    if vsebina is None:
+        return _stran_uvoza(
+            request, db, user,
+            napaka_akos="Predogled je potekel ali je že potrjen. Pripravite nov predogled.",
         )
 
-    if not uvoz_uuid:
-        return _potrdi_err("Seja je potekla. Prosim naložite datoteko znova.")
-
-    tmp_pot = os.path.join(TMP_DIR, f"akos_{uvoz_uuid}.xlsx")
-    if not os.path.exists(tmp_pot):
-        return _potrdi_err("Začasna datoteka ni najdena. Prosim naložite datoteko znova.")
-
-    posodobljeni = 0
-    preskoceni = 0
-    try:
-        with open(tmp_pot, "rb") as f:
-            vsebina = f.read()
-        posodobljeni, preskoceni = _uvozi_akos_workbook(vsebina, db)
-        ip = request.client.host if request.client else None
-        log_akcija(
-            db, user.get("uporabnisko_ime") if user else None,
-            "uvoz_akos",
-            f"{posodobljeni} posodobljenih, {preskoceni} brez spremembe",
-            ip=ip,
-        )
-    finally:
-        if os.path.exists(tmp_pot):
-            os.remove(tmp_pot)
-        request.session.pop("_akos_uuid", None)
-
-    return templates.TemplateResponse(
-        request,
-        "izvoz/uvoz.html",
-        {
-            "request": request, "user": user, "is_admin": True,
-            "sporocilo_akos": f"Uvoz AKOS zaključen: {posodobljeni} posodobljenih, {preskoceni} brez spremembe.",
-            "kljuci_uvoz": KLJUCI_UVOZ, "uvoz_nas": {}, "uvoz_shranjeno": False,
-            "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA, "placila_nas": {}, "placila_shranjeno": False,
-        },
+    posodobljeni, preskoceni = _uvozi_akos_workbook(vsebina, db)
+    ip = request.client.host if request.client else None
+    log_akcija(
+        db, user.get("uporabnisko_ime") if user else None,
+        "uvoz_akos",
+        f"{posodobljeni} posodobljenih, {preskoceni} brez spremembe",
+        ip=ip,
+    )
+    return _stran_uvoza(
+        request, db, user,
+        sporocilo_akos=f"Uvoz AKOS zaključen: {posodobljeni} posodobljenih, {preskoceni} brez spremembe.",
     )
 
 
@@ -1608,15 +1574,7 @@ async def uvozi_akos_api_pregled(
         return RedirectResponse(url="/izvoz", status_code=302)
 
     def _err(napaka: str) -> Response:
-        return templates.TemplateResponse(
-            request, "izvoz/uvoz.html",
-            {
-                "request": request, "user": user, "is_admin": True,
-                "napaka_akos": napaka,
-                "kljuci_uvoz": KLJUCI_UVOZ, "uvoz_nas": {}, "uvoz_shranjeno": False,
-                "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA, "placila_nas": {}, "placila_shranjeno": False,
-            },
-        )
+        return _stran_uvoza(request, db, user, napaka_akos=napaka)
 
     clani_s_kz = (
         db.query(Clan)
@@ -1641,9 +1599,6 @@ async def uvozi_akos_api_pregled(
         if kz not in api_data or api_data[kz] is None
     ]
 
-    os.makedirs(TMP_DIR, exist_ok=True)
-    uvoz_uuid = str(uuid_lib.uuid4())
-    tmp_pot = os.path.join(TMP_DIR, f"akos_api_{uvoz_uuid}.json")
     tmp_data = [
         {
             "clan_id": z["clan_id"],
@@ -1652,14 +1607,14 @@ async def uvozi_akos_api_pregled(
         }
         for z in posodobljeni
     ]
-    with open(tmp_pot, "w") as f:
-        json.dump(tmp_data, f)
-    request.session["_akos_api_uuid"] = uvoz_uuid
+    vsebina = json.dumps(tmp_data).encode()
+    uvoz_uuid = _shrani_predogled(request, "akos_api", vsebina)
 
     return templates.TemplateResponse(
         request,
         "izvoz/uvoz-akos-pregled.html",
         {
+            "uvoz_uuid": uvoz_uuid,
             "request": request, "user": user, "is_admin": True,
             "posodobljeni": posodobljeni,
             "brez_ujemanja": brez_ujemanja,
@@ -1672,6 +1627,7 @@ async def uvozi_akos_api_pregled(
 @router.post("/uvozi-akos-api-potrdi", response_class=HTMLResponse)
 async def uvozi_akos_api_potrdi(
     request: Request,
+    uvoz_uuid: str = Form(""),
     db: Session = Depends(get_db),
     _csrf: None = Depends(csrf_protect),
 ) -> Response:
@@ -1681,60 +1637,35 @@ async def uvozi_akos_api_potrdi(
     if not is_admin(user):
         return RedirectResponse(url="/izvoz", status_code=302)
 
-    uvoz_uuid = request.session.get("_akos_api_uuid")
-
-    def _err(napaka: str) -> Response:
-        return templates.TemplateResponse(
-            request, "izvoz/uvoz.html",
-            {
-                "request": request, "user": user, "is_admin": True,
-                "napaka_akos": napaka,
-                "kljuci_uvoz": KLJUCI_UVOZ, "uvoz_nas": {}, "uvoz_shranjeno": False,
-                "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA, "placila_nas": {}, "placila_shranjeno": False,
-            },
+    vsebina = _prevzemi_predogled(request, "akos_api", uvoz_uuid)
+    if vsebina is None:
+        return _stran_uvoza(
+            request, db, user,
+            napaka_akos="Predogled je potekel ali je že potrjen. Pripravite nov predogled.",
         )
 
-    if not uvoz_uuid:
-        return _err("Seja je potekla. Prosim zaženite API osvežitev znova.")
-
-    tmp_pot = os.path.join(TMP_DIR, f"akos_api_{uvoz_uuid}.json")
-    if not os.path.exists(tmp_pot):
-        return _err("Začasna datoteka ni najdena. Prosim zaženite API osvežitev znova.")
-
-    try:
-        with open(tmp_pot, "r") as f:
-            tmp_data = json.load(f)
-        posodobljeni = 0
-        preskoceni = 0
-        for zapis in tmp_data:
-            if not zapis.get("spremenjen"):
-                preskoceni += 1
-                continue
-            clan = db.query(Clan).filter(Clan.id == zapis["clan_id"]).first()
-            if clan:
-                clan.veljavnost_rd = date.fromisoformat(zapis["nova_veljavnost"])
-                posodobljeni += 1
-        db.commit()
-        ip = request.client.host if request.client else None
-        log_akcija(
-            db, user.get("uporabnisko_ime") if user else None,
-            "uvoz_akos_api",
-            f"{posodobljeni} posodobljenih, {preskoceni} brez spremembe",
-            ip=ip,
-        )
-    finally:
-        if os.path.exists(tmp_pot):
-            os.remove(tmp_pot)
-        request.session.pop("_akos_api_uuid", None)
-
-    return templates.TemplateResponse(
-        request, "izvoz/uvoz.html",
-        {
-            "request": request, "user": user, "is_admin": True,
-            "sporocilo_akos": f"Osvežitev AKOS (API) zaključena: {posodobljeni} posodobljenih, {preskoceni} brez spremembe.",
-            "kljuci_uvoz": KLJUCI_UVOZ, "uvoz_nas": {}, "uvoz_shranjeno": False,
-            "kljuci_uvoz_placila": KLJUCI_UVOZ_PLACILA, "placila_nas": {}, "placila_shranjeno": False,
-        },
+    tmp_data = json.loads(vsebina)
+    posodobljeni = 0
+    preskoceni = 0
+    for zapis in tmp_data:
+        if not zapis.get("spremenjen"):
+            preskoceni += 1
+            continue
+        clan = db.query(Clan).filter(Clan.id == zapis["clan_id"]).first()
+        if clan:
+            clan.veljavnost_rd = date.fromisoformat(zapis["nova_veljavnost"])
+            posodobljeni += 1
+    db.commit()
+    ip = request.client.host if request.client else None
+    log_akcija(
+        db, user.get("uporabnisko_ime") if user else None,
+        "uvoz_akos_api",
+        f"{posodobljeni} posodobljenih, {preskoceni} brez spremembe",
+        ip=ip,
+    )
+    return _stran_uvoza(
+        request, db, user,
+        sporocilo_akos=f"Osvežitev AKOS (API) zaključena: {posodobljeni} posodobljenih, {preskoceni} brez spremembe.",
     )
 
 

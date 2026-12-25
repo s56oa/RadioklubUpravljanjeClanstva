@@ -23,7 +23,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from sqlalchemy import inspect as sa_inspect
 from .database import engine, SessionLocal, get_db
 from .models import Base, Uporabnik, Nastavitev, ZaupljivaNaprava, LoginPoizkus, TIPI_CLANSTVA_PRIVZETO, OPERATERSKI_RAZREDI_PRIVZETO, VLOGE_CLANOV_PRIVZETO
-from .auth import hash_geslo, preveri_geslo, preveri_totp, DUMMY_GESLO_HASH
+from .auth import hash_geslo, preveri_geslo, preveri_totp, BCRYPT_MAX_BYTES, DUMMY_GESLO_HASH
 from .csrf import get_csrf_token, csrf_protect
 from .audit_log import log_akcija
 from .rate_limit import check_rate_limit, record_failed_attempt
@@ -325,6 +325,8 @@ async def lifespan(app: FastAPI):
         )
         if admin_bo_ustvarjen:
             admin_geslo = os.getenv("ADMIN_GESLO", "admin123")
+            if len(admin_geslo.encode("utf-8")) > BCRYPT_MAX_BYTES:
+                raise RuntimeError("ADMIN_GESLO lahko vsebuje največ 72 bajtov v zapisu UTF-8.")
             admin = Uporabnik(
                 uporabnisko_ime="admin",
                 geslo_hash=hash_geslo(admin_geslo),

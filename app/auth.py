@@ -9,6 +9,7 @@ from fastapi.responses import RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 templates = Jinja2Templates(directory="app/templates")
+BCRYPT_MAX_BYTES = 72
 
 
 def hash_geslo(geslo: str) -> str:
@@ -19,6 +20,8 @@ def preveri_zahteve_gesla(geslo: str) -> str | None:
     """Preveri politiko gesla. Vrne sporočilo o napaki ali None."""
     if len(geslo) < 14:
         return "Geslo mora biti dolgo vsaj 14 znakov."
+    if len(geslo.encode("utf-8")) > BCRYPT_MAX_BYTES:
+        return "Geslo je predolgo. Dovoljenih je največ 72 bajtov v zapisu UTF-8."
     if not re.search(r"[a-z]", geslo):
         return "Geslo mora vsebovati vsaj en mali znak."
     if not re.search(r"[A-Z]", geslo):
@@ -31,7 +34,9 @@ def preveri_zahteve_gesla(geslo: str) -> str | None:
 
 
 def preveri_geslo(geslo: str, geslo_hash: str) -> bool:
-    return bcrypt.checkpw(geslo.encode("utf-8"), geslo_hash.encode("utf-8"))
+    # bcrypt 4 je pri obstoječih geslih upošteval le prvih 72 bajtov.
+    podatki = geslo.encode("utf-8")[:BCRYPT_MAX_BYTES]
+    return bcrypt.checkpw(podatki, geslo_hash.encode("utf-8"))
 
 
 # Naključen hash za primerjavo, ko uporabnik ne obstaja – izenači čas odgovora

@@ -1,6 +1,6 @@
 # Tehnična dokumentacija – Radio klub Člani
 
-*Različica 1.29 | Datum: 2026-09-17*
+*Različica 1.29 z neizdanimi spremembami · Posodobljeno 23. 12. 2026*
 
 ---
 
@@ -53,11 +53,14 @@ FastAPI (uvicorn)       ← Python 3.12, port 8000
 
 | Komponenta | Tehnologija | Verzija |
 |------------|-------------|---------|
-| Backend | Python + FastAPI | 3.12 / 0.141 |
-| ASGI strežnik | uvicorn[standard] | 0.53 |
-| Baza podatkov | SQLite prek SQLAlchemy | 2.0 |
+| Backend | Python + FastAPI | 3.12 / 0.168.4 |
+| Spletno ogrodje ASGI | Starlette | 1.11.2 |
+| Obrazci in datoteke | python-multipart / aiofiles | 0.0.37 / 25.1.0 |
+| Odjemalec za AKOS | HTTPX | 0.29.0 |
+| ASGI strežnik | uvicorn[standard] | 0.58.0 |
+| Baza podatkov | SQLite prek SQLAlchemy | 2.1.10 |
 | Predloge | Jinja2 | 3.1 |
-| Avtentikacija | SessionMiddleware + bcrypt; `UserValidationMiddleware` (preverjanje uporabnika proti bazi ob vsaki zahtevi) | — |
+| Avtentikacija | SessionMiddleware + bcrypt 5.1.0, `UserValidationMiddleware` (preverjanje uporabnika proti bazi ob vsaki zahtevi) | — |
 | Varnostni headerji | `SecurityHeadersMiddleware`: CSP z nonce-om, SRI za CDN vire | — |
 | 2FA (TOTP) | pyotp + segno (SVG QR) | 2.9 / 1.6 |
 | Zaupljive naprave | SHA-256 token v SQLite, httponly cookie 30 dni | — |
@@ -69,6 +72,18 @@ FastAPI (uvicorn)       ← Python 3.12, port 8000
 | Frontend | Bootstrap 5.3 + DataTables + Bootstrap Icons + Chart.js | CDN |
 | Excel | openpyxl | 3.1 |
 | PDF generacija | fpdf2 + DejaVuSans TTF | 2.7+ |
+
+### Tema in nastavitve
+
+Skript `app/static/theme.js` pred prikazom strani nastavi Bootstrapov atribut `data-bs-theme`. Privzeta tema je temna. Izbira se shrani v `localStorage` pod ključem `clanstvo.theme`. Predloga `_theme_toggle.html` se uporablja v navigaciji, ob prijavi in pri 2FA. Dogodek `themechange` osveži barve grafov Chart.js.
+
+### Uvoz in predogledi
+
+Administrator prenese predlogo prek `GET /izvoz/uvozi/predloga.xlsx`. Aplikacija sestavi glavo iz nastavitev uvoza članov. Podatke bere z lista `ListaVsi`, vzorčni zapis je na listu `Primer`. [Uporabniški priročnik](Uporabniski-prirocnik.md#10-uvoz-podatkov-iz-excel) opisuje pripravo lastne datoteke.
+
+V `app/routers/izvoz.py` predogled in potrditev članov uporabljata skupno funkcijo `_vrstice_clanov`. Ta primerja pare priimka in imena z obstoječimi člani in že prebranimi vrsticami. Ob napačni ali prazni datoteki se prikaže pojasnilo. Funkcija `_stran_uvoza` ob ponovnem prikazu prebere shranjene nastavitve stolpcev za člane in plačila.
+
+Za člane, plačila, AKOS in AKOS API se podatki predogleda začasno shranijo v `data/tmp/`. Obrazec za potrditev vsebuje `csrf_token` in `uvoz_uuid`. Strežnik preveri pripadnost seji in vrsti uvoza ter z enim preimenovanjem datoteke prepreči dvojni prevzem istega predogleda. Seja hrani največ deset odprtih predogledov. Aplikacija ob zagonu počisti preostale začasne datoteke, zato je treba po ponovnem zagonu predoglede pripraviti znova.
 
 ### Struktura map
 
@@ -87,7 +102,7 @@ UpravljanjeClanstva/
 │   ├── email_predloge_seed.py – seed 6 predlog (2 plačilni z QR, 3 tematski: potečena RD, podatki člana, univerzalna; 1 kartica brez QR)
 │   ├── routers/          – FastAPI routerji (clani, clanarine, aktivnosti, dashboard, izvoz, vloge, upn, obvestila, …)
 │   ├── templates/        – Jinja2 HTML predloge (clani/, clanarine/, aktivnosti/, dashboard/, obvestila/, nastavitve/)
-│   └── static/           – CSS, ikone
+│   └── static/           – style.css, theme.js, ikone
 │       └── fonts/        – DejaVuSans.ttf, DejaVuSans-Bold.ttf (za PDF generacijo kartice)
 ├── alembic/              – Alembic migracije
 │   ├── env.py
@@ -104,6 +119,7 @@ UpravljanjeClanstva/
 │       ├── 009_login_poskusi_username.py
 │       └── 010_fk_sirote_totp_korak.py
 ├── data/                 – SQLite baza + dnevnik (Docker volume, ni v image-u)
+│   ├── tmp/              – začasni predogledi uvozov
 │   ├── clanstvo.db
 │   └── app.log           – rotating log (5 MB × 5)
 ├── tests/                – pytest testi
@@ -152,6 +168,25 @@ Uredite `.env` z ustreznimi vrednostmi (obvezno `SECRET_KEY` in `ADMIN_GESLO` �
 
 ---
 
+### Pravice za mapo data
+
+Lokalna konfiguracija uporablja `build: .`. Za gradnjo potrebujete izvorno kodo. Za uporabo objavljene slike vklopite `image: ghcr.io/s56oa/radioklubupravljanjeclanstva:latest` in zakomentirajte `build: .`.
+
+Pred prvim zagonom ustvarite mapo `data`. Vsebnik jo priklopi na `/app/data`, kamor uporabnik `appuser` zapisuje dnevnik, bazo in predoglede. Če zagonski dnevnik vsebuje `Permission denied: '/app/data/app.log'`, preverite uporabnika in lastništvo priklopljene mape.
+
+```bash
+docker compose run --rm --no-deps --entrypoint id clanstvo
+docker compose run --rm --no-deps --entrypoint ls clanstvo -ldn /app/data
+```
+
+Če je lastnik mape `root` in uporabnik aplikacije nima pravice pisanja, nastavite lastnika mape na uporabnika iz slike. Ukaz spremeni lastništvo same mape. Pri obstoječi namestitvi preverite tudi pravice za `app.log`, `clanstvo.db` in `tmp/`.
+
+```bash
+docker compose run --rm --no-deps --user 0:0 --entrypoint chown clanstvo --no-dereference appuser:appuser /app/data
+docker compose up -d --force-recreate --wait clanstvo
+docker compose ps
+```
+
 ### 3.1 Linux x64 (Ubuntu / Debian)
 
 #### Predpogoj: namestitev Dockerja
@@ -187,9 +222,9 @@ cp .env.example .env
 nano .env
 
 # Ustvarite mapo za bazo podatkov
-mkdir -p data && chmod 777 data
+mkdir -p data
 
-# Zaženite (image se samodejno prenese iz GHCR)
+# Zaženite aplikacijo
 docker compose up -d
 
 # Preverite status
@@ -236,9 +271,9 @@ cp .env.example .env
 nano .env
 
 # Ustvarite mapo za bazo podatkov
-mkdir -p data && chmod 777 data
+mkdir -p data
 
-# Zaženite (image se samodejno prenese iz GHCR)
+# Zaženite aplikacijo
 docker compose up -d
 
 # Preverite
@@ -273,7 +308,7 @@ cd ~/Projekti/radioklub-clanstvo   # ali kjer je aplikacija
 cp .env.example .env
 open -e .env   # uredi v TextEditu, ali uporabite nano/vim
 
-mkdir -p data && chmod 777 data
+mkdir -p data
 docker compose up -d
 
 # Preverite
@@ -350,8 +385,8 @@ cp .env.example .env
 vi .env   # uredite vrednosti
 
 # OBVEZNO: ustvarite mapo za bazo podatkov pred prvim zagonom
-# (Docker je ne ustvari samodejno, vsebnik pa teče kot neprivilegirani uporabnik)
-mkdir -p data && chmod 777 data
+# Preverite pravice za pisanje uporabnika appuser
+mkdir -p data
 
 # Zaženite (Docker Compose je na DSM 7 del Container Manager)
 docker compose up -d
@@ -425,7 +460,7 @@ notepad .env
 # Ustvarite mapo za bazo podatkov
 mkdir data
 
-# Zaženite (image se samodejno prenese iz GHCR)
+# Zaženite aplikacijo
 docker compose up -d
 
 # Preverite status
@@ -435,7 +470,7 @@ docker compose logs -f
 
 Aplikacija je dostopna na `http://localhost:8000`.
 
-> **Opomba:** Na Windows `chmod 777 data` **ni potreben** in ga ne izvajajte. Docker Desktop z WSL2 samodejno nastavi ustrezne pravice za bind mount volumne.
+> **Opomba:** V PowerShellu mapo ustvarite z ukazom `mkdir data`. Docker Desktop z WSL2 samodejno nastavi ustrezne pravice za bind mount volumne.
 
 #### Samodejni zagon
 
@@ -463,7 +498,7 @@ cp .env.example .env
 | Spremenljivka | Obvezno | Opis | Primer |
 |--------------|---------|------|--------|
 | `SECRET_KEY` | **DA** | Ključ za podpisovanje session piškotkov. Mora biti dolg (32+ znakov), naključen, edinstven. V `OKOLJE=produkcija` se aplikacija s privzetim ali krajšim ključem **ne zažene**. | `openssl rand -hex 32` |
-| `ADMIN_GESLO` | **DA** | Geslo privzetega admin računa ob **prvi** namestitvi. V produkciji se aplikacija ob prvem zagonu s privzetim geslom ne zažene. Po namestitvi zamenjajte prek UI. | `MojeGeslo123!XY` |
+| `ADMIN_GESLO` | **DA** | Začetno geslo administratorja ob **prvi** namestitvi, največ 72 bajtov v zapisu UTF-8. V produkciji se aplikacija ob prvem zagonu s privzetim geslom ne zažene. Po namestitvi zamenjajte prek UI. | `MojeGeslo123!XY` |
 | `OKOLJE` | ne | `razvoj` ali `produkcija`. V produkciji se gesla ne izpisujejo v loge. | `produkcija` |
 | `KLUB_IME` | ne | Polno ime kluba. Nastavljivo tudi prek UI (Nastavitve). | `Radio klub Primer` |
 | `KLUB_OZNAKA` | ne | Klicni znak kluba. Prikazuje se v navigacijski vrstici. Nastavljivo tudi prek UI. | `S5XYZ` |
@@ -865,6 +900,10 @@ docker system df
 
 ## 7. Posodobitev aplikacije
 
+Pri lokalni gradnji po posodobitvi izvorne kode ali odvisnosti uporabite `docker compose up -d --build --wait`. Pred posodobitvijo zaključite odprte uvoze in pripravite varnostno kopijo baze.
+
+Za namestitev z objavljeno sliko iz GHCR uporabite naslednje korake.
+
 ```bash
 cd /opt/radioklub-clanstvo
 
@@ -879,8 +918,6 @@ docker compose up -d
 docker compose ps
 docker compose logs --tail=20
 ```
-
-> Nov Docker image je samodejno zgrajen in objavljen ob vsaki posodobitvi kode. Lokalni build ni potreben.
 
 Migracije baze se izvedejo samodejno ob zagonu prek Alembic (`_run_migrations()` v `main.py`). **Podatki v `./data/` se ob posodobitvi ne izbrišejo.**
 
@@ -922,11 +959,11 @@ git push origin v1.19.0
 
 ### Docker tag v `docker-compose.yml`
 
-`docker-compose.yml` uporablja tag **`:latest`**. To je namerno:
+Pri namestitvi iz registra GHCR uporabite oznako **`:latest`**.
 
 - **Synology Container Manager** zazna posodobitve samo za isti tag (primerja SHA digest, ne ime taga). Z versioned tagi (`1.12` → `1.13`) se "Update available" ne prikaže.
 - **Git tagi** (`v1.12.0`) služijo za sledenje verzij v repozitoriju in sproži build v CI/CD – CI/CD ob vsakem tagu posodobi digest za `latest`.
-- **SSH posodobitev** (`docker compose pull && up -d`) deluje za oba pristopa.
+- **SSH posodobitev** (`docker compose pull && docker compose up -d`) deluje za oba pristopa.
 
 ### Prednosti za končne uporabnike
 
@@ -939,7 +976,8 @@ curl -fsSL https://raw.githubusercontent.com/s56oa/RadioklubUpravljanjeClanstva/
 
 # 2. Uredite .env (SECRET_KEY in ADMIN_GESLO)
 
-# 3. Zaženite – Docker image se samodejno prenese
+# 3. V docker-compose.yml vključite image: in zakomentirajte build: .
+mkdir -p data
 docker compose up -d
 ```
 
@@ -986,8 +1024,7 @@ python3 -m venv venv
 source venv/bin/activate
 
 # Namesti odvisnosti
-pip install -r requirements.txt
-pip install -r requirements-dev.txt   # za teste
+python -m pip install -r requirements-dev.txt
 
 # Nastavi spremenljivki okolja
 export SECRET_KEY="dev-kljuc-samo-za-razvoj"
@@ -1005,8 +1042,7 @@ python -m venv venv
 .\venv\Scripts\Activate.ps1
 
 # Namesti odvisnosti
-pip install -r requirements.txt
-pip install -r requirements-dev.txt   # za teste
+python -m pip install -r requirements-dev.txt
 
 # Nastavi spremenljivki okolja
 $env:SECRET_KEY = "dev-kljuc-samo-za-razvoj"
@@ -1023,10 +1059,10 @@ Aplikacija je dostopna na `http://localhost:8000`. Zastavica `--reload` samodejn
 ### Zagon testov
 
 ```bash
-pytest tests/ -v
+python -m pytest tests/ -q -W error::DeprecationWarning
 ```
 
-Vsi testi (159) uporabljajo SQLite v pomnilniku – ne pišejo v `data/clanstvo.db`.
+Podrobnosti o začasni bazi in pokritosti so v [poglavju o testih](#12-testi).
 
 ---
 
@@ -1285,23 +1321,26 @@ pip-audit -r requirements.txt
 
 ## 12. Testi
 
-Testi se nahajajo v mapi `tests/` in za zagon zahtevajo `requirements-dev.txt`.
+Odvisnosti za razvoj v `requirements-dev.txt` vključujejo `requirements.txt`, pytest 9.2.0 in httpx2 2.18.1 ali novejši. Starlette 1.11.2 je odpravil opozorilo o zastarelem imenu `anyio.abc.BlockingPortal` v testnem odjemalcu. Dne 23. 12. 2026 je vseh 209 testov uspelo brez opozoril.
+
+Teste zaženite v ločeni razvojni kopiji ali začasnem vsebniku. Zagon aplikacije med testi počisti začasne datoteke v `data/tmp/`.
 
 ```bash
-pip install -r requirements-dev.txt
-pytest tests/ -v
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m pytest tests/ -q -W error::DeprecationWarning
 ```
 
 ### Testne datoteke
 
 | Datoteka | Področje | Testov |
 |----------|----------|--------|
-| `test_auth.py` | hash/preveri geslo, zahteve gesla, vloge | 11 |
+| `test_auth.py` | Preverjanje gesel, meja 72 bajtov UTF-8, združljivost s starejšimi gesli in vloge | 12 |
 | `test_csrf.py` | CSRF token, csrf_protect dependency | 5 |
 | `test_normalizacija.py` | _normaliziraj_clan (title case, KZ, email) | 6 |
 | `test_config.py` | get_nastavitev, get_seznam, get_tipi_clanstva | 4 |
 | `test_audit.py` | log_akcija, napaka ne propagira | 3 |
-| `test_routes.py` | login, /health, /clani (multi-select filtri, operaterski razred, LIKE escape), /aktivnosti, /clanarine, /dashboard (agregatne poizvedbe), neplačniki filter, verzijska značka, backup-excel dostop, IDOR clanarina+aktivnosti, validacija vnosa, filtrirani Excel izvoz, neplacniki logika, audit log (geslo, naprave, nastavitve) | 41 |
+| `test_routes.py` | login, /health, /clani (multi-select filtri, operaterski razred, LIKE escape), /aktivnosti, /clanarine, /dashboard (agregatne poizvedbe), neplačniki filter, verzijska značka, backup-excel dostop, IDOR clanarina+aktivnosti, validacija vnosa, filtrirani Excel izvoz, neplacniki logika, audit log (geslo, naprave, nastavitve), predogledi v več zavihkih, dvojniki, neveljaven XLSX, nastavitve stolpcev in geslo SMTP | 51 |
 | `test_vloge.py` | prikaz vlog, dodaj (editor/bralec/brez seje), uredi (editor, brez pravic, IDOR, neveljavni datum), izbriši (admin/urednik/brez seje, IDOR), kaskadno brisanje, dropdown, validacija datumov | 22 |
 | `test_upn.py` | UPN format (19 polj, kontrolna vsota, obreži), SVG/PNG generiranje, HTTP endpointi | 15 |
 | `test_clani.py` | iskanje po imenu, iskanje po klicnem znaku, brez seje (401/302) | 3 |
@@ -1310,7 +1349,7 @@ pytest tests/ -v
 | `test_uvoz_placila.py` | _parse_referenca (veljaven/vodilne ničle/lowercase/brez vrednosti/napačen format/brez presledka), predogled po referenci/imenu/prioriteta/ES-številka/neobstoječ član/brez datuma, uvoz workbook (referenca, backward compat) | 14 |
 | `test_kartica.py` | PDF download (application/pdf, %PDF header), HTML prikaz (ime člana), brez pravic (bralec → redirect), pošlji brez emaila (flash opozorilo), pošlji mock SMTP (audit log kartica_poslana) | 5 |
 | `test_v129.py` | XSS v JS atributih (vloge, skupine, predloge, uporabniki), brez inline handlerjev v predlogah, CSP nonce + SRI, validacija sej (deaktiviran/izbrisan/sprememba vloge), admin lastna vloga, audit log (reset gesla, skupine, ZRS/uvoz nastavitve), brisanje skupin samo admin, PRAGMA foreign_keys + neobstoječ clan_id, izbris uporabnika z napravo, kaskadni izbris člana, migracije skladne z modeli, migracija 010 čisti sirote, ZRS ne-ASCII oznaka + privzeto leto, AKOS URL-kodiranje, LIKE escape, backup DB, značke tipov, bcrypt za neobstoječega, omejitev dolžine imena, TOTP replay, produkcijske zahteve, SMTP timeout, FK po migracijah | 39 |
-| **Skupaj** | | **205** |
+| **Skupaj** | | **209** |
 
 ### Testna infrastruktura
 

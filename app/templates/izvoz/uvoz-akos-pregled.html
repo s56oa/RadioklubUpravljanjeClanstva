@@ -123,6 +123,7 @@
 <div class="d-flex gap-2 mt-3">
   {% if st_spremenjen > 0 %}
   <form method="post" action="{{ potrditev_url }}">
+    <input type="hidden" name="uvoz_uuid" value="{{ uvoz_uuid }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
     <button type="submit" class="btn btn-success">
       <i class="bi bi-upload me-1"></i>Potrdi posodobitev ({{ st_spremenjen }} članov)

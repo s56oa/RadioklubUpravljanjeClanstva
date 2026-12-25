@@ -1,6 +1,6 @@
 # Varnostni pregled – S59DGO Upravljanje Članstva
 
-*Datum pregleda: 2026-02-23 | Posodobljeno: 2026-09-17 (v1.29)*
+*Datum pregleda: 2026-02-23 | Posodobljeno 23. 12. 2026 (v1.29 z neizdanimi spremembami)*
 
 ---
 
@@ -134,7 +134,8 @@ Od različice v1.3 so bile odpravljene CSRF zaščita, politika gesel, validacij
 - **Opomba glede `https_only`:** `https_only=False` v `SessionMiddleware` (`app/main.py`) ostane **tudi pri javnem HTTPS dostopu**. Nastavitev `https_only=True` bi zlomila dostop za lokalne in VPN uporabnike, ki dostopajo po HTTP. HSTS na reverse proxy-u zagotavlja enako raven zaščite: brskalnik za to domeno nikoli ne pošlje piškotka po HTTP.
 
 #### V2. ~~Šibka politika gesel~~ ✅ IMPLEMENTIRANO (v1.3)
-- `preveri_zahteve_gesla()` v `app/auth.py`: min. 14 znakov, mali/veliki znaki, številka, posebni znak.
+- Za novo geslo v uporabniškem vmesniku velja najmanj 14 znakov in največ 72 bajtov UTF-8. Zahtevane so mala in velika črka, številka in posebni znak. Šumniki lahko zasedejo več bajtov.
+- Ob ustvarjanju prvega administratorja velja meja 72 bajtov tudi za `ADMIN_GESLO`. Pri prijavi s starejšimi gesli aplikacija zaradi združljivosti z bcrypt 4 preveri prvih 72 bajtov.
 
 #### V3. ~~Rate limiting ni trajen~~ ✅ IMPLEMENTIRANO (v1.13, razširjeno v1.27)
 - Nova tabela `login_poskusi` (ip, uporabnisko_ime, cas) v SQLite; `check_rate_limit` in `record_failed_attempt` v `app/rate_limit.py`.
@@ -176,6 +177,9 @@ Od različice v1.3 so bile odpravljene CSRF zaščita, politika gesel, validacij
 - `autoescape=False` ostane namerno – email predloge vsebujejo HTML s embedded PNG QR kodo.
 
 #### S8. SMTP geslo shranjeno v čistem besedilu v SQLite
+
+Ob prikazu nastavitev strežnik iz podatkov za predlogo odstrani shranjeno geslo SMTP. Obrazec prikaže samo podatek, ali je geslo nastavljeno. Prazno polje ohrani geslo. Za izbris mora administrator ob praznem polju izrecno označiti možnost za izbris.
+
 - **Datoteka:** `data/clanstvo.db` tabela `nastavitve`, ključ `smtp_geslo`
 - **Tveganje:** Kdor ima dostop do SQLite datoteke (backup, direkten dostop do strežnika), vidi SMTP geslo v čistem besedilu.
 - **Ukrep:** Priporočamo uporabo **gesla za aplikacijo** (App Password) namesto glavnega računa:
@@ -243,6 +247,10 @@ Aplikacija obdeluje osebne podatke članov (ime, naslov, telefon, e-pošta).
 | Minimizacija podatkov | ✅ | Zbira samo polja, ki jih ZRS zahteva |
 
 ---
+
+## Zaščita predogledov uvoza
+
+Potrditev zahteva administratorsko vlogo, veljaven žeton CSRF in identifikator predogleda za isto sejo in vrsto uvoza. Ponovna potrditev istega predogleda se zavrne. Začasne datoteke vsebujejo osebne podatke, zato dostop do mape `data` omejite na uporabnike, ki jih potrebujejo. [Nastavitev pravic za Docker](Tehnicna-dokumentacija.md#pravice-za-mapo-data)
 
 ## Povzetek stanja po različicah
 

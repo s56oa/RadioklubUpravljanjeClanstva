@@ -1,6 +1,6 @@
 # Uporabniški priročnik – Radio klub Člani
 
-*Različica 1.29 | Datum: 2026-09-17*
+*Različica 1.29 z neizdanimi spremembami · Posodobljeno 23. 12. 2026*
 
 ---
 
@@ -68,6 +68,12 @@ Aplikacija deluje v brskalniku. Ne zahteva namestitve posebne programske opreme 
 3. Kliknite **Prijava**.
 
 Ob napačnih podatkih se prikaže sporočilo o napaki. Po 10 zaporednih neuspešnih poskusih z istega naslova je prijava blokirana za 15 minut.
+
+### Temna in svetla tema
+
+Ob prvem obisku je vključena temna tema. Za svetlo temo kliknite sonce, za vrnitev na temno temo pa luno. Na prijavnem obrazcu in pri vnosu kode 2FA je gumb zgoraj desno. Po prijavi je v navigaciji ob uporabniškem meniju. Na manjšem zaslonu najprej odprite meni.
+
+Brskalnik si izbiro zapomni za ta naslov aplikacije. Če blokira lokalno shranjevanje, izbira velja do naslednjega nalaganja strani.
 
 ### Prijava z dvostopenjsko avtentikacijo (2FA)
 
@@ -280,52 +286,27 @@ Na kartici skupinne poiščite člana v iskalnem polju in kliknite **+ Dodaj**. 
 
 ## 10. Uvoz podatkov iz Excel
 
-Uvoz omogoča masovni prenos podatkov o članih in plačilih iz obstoječe Excel datoteke (.xlsx).
+Kot administrator odprite **Izvoz / Uvoz → Uvozi iz Excel**. Člane in plačila uvozite ločeno. Posamezna datoteka `.xlsx` je lahko velika do 10 MB.
 
-### Priprava Excel datoteke
+### Priprava seznama članov
 
-Excel datoteka mora vsebovati list z besedo **Lista** ali **ListaVsi** v imenu. Prva vrstica mora biti glava s imenovanimi stolpci (npr. *Priimek*, *Ime*, *Klicni znak*, *Tip članstva*, *Veljavnost*, *2025* itd.).
+1. Kliknite **Prenesi predlogo s primerom (.xlsx)**. Predloga uporabi prvo nastavljeno ime vsakega stolpca.
+2. Na listu `Primer` si oglejte vzorčni vnos. Svoje člane vpišite na list `ListaVsi` od druge vrstice naprej. Program vrstice brez imena ali priimka preskoči.
+3. Veljavnost radijskega dovoljenja vnesite kot datum ali v obliki `2030-06-15`. Telefonske številke vnesite kot besedilo, da se ohrani začetna ničla. Oblika `.xlsx` omogoča oba tipa podatkov in ločena lista za vzorec in uvoz.
 
-Natančna imena stolpcev so nastavljiva v sekciji **Nastavitve uvoza** na strani Uvoz iz Excel (samo admin).
+Pri lastni datoteki v prvo vrstico vpišite naslove stolpcev. Program izbere prvi list, ki v imenu vsebuje `Lista`. Če takega lista ni, uporabi prvega.
 
-### Potek uvoza (2 koraka)
+### Predogled in potrditev
 
-**1. korak – Nalaganje in predogled:**
+1. Izberite datoteko in kliknite **Uvozi člane**. Če je datoteka prazna, poškodovana ali brez uporabnih vrstic, preverite format, izbrani list in naslove stolpcev.
+2. Preglejte nove člane in preskočene dvojnike. Program primerja ime in priimek. Če se ista oseba v datoteki ponovi, upošteva prvo vrstico. Obstoječe zapise preskoči. Pri soimenjakih pred potrditvijo posebej preverite seznam preskočenih oseb.
+3. Kliknite **Potrdi uvoz** ali **Prekliči**. Šele potrditev zapiše nove člane v evidenco.
 
-1. V navigaciji kliknite **Izvoz/Uvoz** → **Uvozi iz Excel**.
-2. Izberite `.xlsx` datoteko (max. 10 MB).
-3. Kliknite **Predogled uvoza**.
-
-Aplikacija parsira datoteko in prikaže:
-- **Novi člani** – ki še ne obstajajo v bazi (po priimku in imenu).
-- **Preskočeni duplikati** – ki že obstajajo.
-
-**2. korak – Potrditev:**
-
-Preglejte seznam novih članov in kliknite **Potrdi uvoz**. Za preklic kliknite **Prekliči** (datoteka se zavrže, v bazo se nič ne zapiše).
-
-### Kaj se uvozi
-
-Za vsakega novega člana:
-- vsi razpoložljivi podatki (naslov, klicni znak, tip, razred, kontakti, soglasje, veljavnost RD, ES-številka, opombe).
-
-Obstoječi člani se ne posodabljajo – pri ponovnem uvozu istega člana se vnos preskoči.
-
-> **Uvoz plačil** je ločen postopek (gumb *Uvozi plačila iz Excel* nižje na isti strani).
+Vsak zavihek potrdi svoj predogled. V eni seji je na voljo največ deset odprtih predogledov za člane, plačila in AKOS skupaj. Ob enajstem poteče najstarejši. Če je predogled že potrjen ali je potekel, pred ponovnim uvozom preverite evidenco in po potrebi pripravite nov predogled.
 
 ### Nastavitev imen stolpcev
 
-Admin: Odprite **Izvoz / Uvoz → Uvozi iz Excel**. Na desni strani strani se prikaže kartica **Nastavitve uvoza**. Za vsako polje vnesite ime stolpca, kot se pojavi v Excel datoteki. Za več možnih imen jih ločite z vejico:
-
-```
-priimek, last name, surname
-```
-
-Iskanje ni občutljivo na velikost črk in podpira delno ujemanje (iščemo celotne besede v imenu stolpca).
-
-Kliknite **Shrani nastavitve uvoza** za potrditev.
-
----
+V razdelku **Nastavitve uvoza članov** ali **Nastavitve uvoza plačil** vpišite imena stolpcev iz svoje datoteke. Več možnih imen ločite z vejico, na primer `priimek, last name, surname`. Program pri iskanju prezre velikost črk. Kliknite **Shrani nastavitve**. Shranjena imena so vidna tudi po uspešnem uvozu ali napaki.
 
 ### Uvoz plačil iz Excel
 
@@ -357,9 +338,12 @@ Stolpec Referenca je **opcijski** – datoteke brez tega stolpca delajo enako ko
 
 #### Predogled
 
-Po nalaganju datoteke aplikacija prikaže predogled z dvema tabelama:
+Kliknite **Uvozi plačila** in pred potrditvijo preverite obe tabeli.
+
 - **Plačila za uvoz** – stolpec **Metoda** pokaže ali je bil član najden po referenci (modra značka) ali po imenu (siva značka)
 - **Preskočeni vnosi** – vrstice brez veljavnega datuma ali neprepoznanega člana
+
+Za zapis pregledanih plačil kliknite **Potrdi uvoz**.
 
 #### Nastavitev stolpcev plačil
 
@@ -424,7 +408,7 @@ Vnesite uradne podatke kluba, ki se izpišejo v navigacijski vrstici in vključi
 
 ### Nastavljivi seznami
 
-Prilagodite sezname vrednosti, ki se pojavljajo v spustnih menijih pri vnosu in urejanju članov. Vsako vrednost vpišite v svojo vrstico.
+Prilagodite sezname vrednosti, ki se pojavljajo v spustnih menijih pri vnosu in urejanju članov. Vsako vrednost vpišite v svojo vrstico. Polje prikaže od tri do pet vrstic. Po daljšem seznamu se pomikate z drsnikom.
 
 **Privzeti tipi članstva:** Osebni, Družinski, Simpatizerji, Mladi, Invalid
 
@@ -445,13 +429,13 @@ Za pošiljanje e-poštnih obvestil iz aplikacije vnesite podatke SMTP strežnika
 | SMTP strežnik | Naslov strežnika, npr. `smtp.gmail.com` |
 | SMTP vrata | `587` = STARTTLS (priporočeno), `465` = SSL, `25` = brez šifriranja |
 | SMTP način | `starttls` / `ssl` / `plain` |
-| Uporabniško ime | E-poštni naslov ali aplikacijsko geslo |
+| Uporabniško ime | Uporabniško ime pri ponudniku SMTP, običajno e-poštni naslov |
 | SMTP geslo | Geslo za SMTP avtentikacijo |
 | Pošiljatelj | Naslov Od (npr. `klub@s59dgo.org`) |
 
 > Za Gmail in podobne storitve ustvarite **geslo za aplikacijo** (Application Password) v varnostnih nastavitvah računa, saj navadna gesla pogosto ne delujejo.
 
-Spremembe uveljavite s klikom **Shrani nastavitve**.
+Po shranjevanju je polje **SMTP geslo** prazno. Če želite geslo obdržati, pustite polje prazno. Za menjavo vpišite novo geslo. Za izbris pustite polje prazno in označite **Izbriši geslo, če je polje prazno**. Izbiro potrdite z gumbom **Shrani nastavitve**.
 
 ---
 
@@ -466,7 +450,7 @@ Prikazani so vsi uporabniki z vlogo in statusom (aktiven/neaktiven).
 ### Dodajanje novega uporabnika
 
 1. Kliknite **+ Nov uporabnik**.
-2. Vnesite **uporabniško ime**, **geslo** (min. 14 znakov, zahteva velike in male črke, številko in posebni znak), izberite **vlogo** in **ime**.
+2. Vnesite **uporabniško ime**, **geslo** (najmanj 14 znakov in največ 72 bajtov UTF-8, zahteva velike in male črke, številko in posebni znak), izberite **vlogo** in **ime**.
 3. Kliknite **Shrani**.
 
 ### Urejanje in deaktivacija
@@ -477,7 +461,7 @@ Kliknite **Uredi** ob uporabniku. Spremenite ime, geslo ali vlogo. Polje *Aktive
 
 ### Ponastavitev gesla
 
-Kliknite **Ponastavi geslo**. Aplikacija ustvari začasno 16-znakovno geslo in ga prikaže enkrat (shranjeno je samo v šifrirani obliki). Začasno geslo takoj sporočite uporabniku – ta ga mora ob naslednji prijavi zamenjati prek **Moj profil**.
+Kliknite **Ponastavi geslo**. Aplikacija ustvari začasno 16-znakovno geslo in ga prikaže enkrat (v bazi se shrani zgoščena vrednost bcrypt). Začasno geslo takoj sporočite uporabniku – ta ga mora ob naslednji prijavi zamenjati prek **Moj profil**.
 
 > Admin ne more videti gesel. Gesla so shranjena samo v obliki bcrypt zgoščene vrednosti.
 
@@ -543,7 +527,7 @@ Vnesite novo prikazno ime (polno ime in priimek) in kliknite **Shrani ime**.
 ### Sprememba gesla
 
 1. Vnesite **trenutno geslo**.
-2. Vnesite **novo geslo** (min. 14 znakov, zahteva male in velike črke, številko, posebni znak).
+2. Vnesite **novo geslo** (najmanj 14 znakov in največ 72 bajtov UTF-8, zahteva male in velike črke, številko, posebni znak).
 3. Ponovite novo geslo.
 4. Kliknite **Zamenjaj geslo**.
 
@@ -902,4 +886,4 @@ Odkljukana polja se ne prikažejo na kartici (niti v PDF niti pri tisku).
 
 ---
 
-*Radio klub Člani – Upravljanje Članstva – različica 1.29 (2026-09-17)*
+*Radio klub Člani – Upravljanje Članstva – različica 1.29 z neizdanimi spremembami (23. 12. 2026)*
