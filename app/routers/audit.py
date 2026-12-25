@@ -11,6 +11,7 @@ from ..database import get_db
 from ..models import AuditLog
 from ..auth import require_login, is_admin
 from ..csrf import get_csrf_token
+from ..excel import dodaj_vrstico
 
 router = APIRouter(prefix="/audit")
 templates = Jinja2Templates(directory="app/templates")
@@ -67,12 +68,12 @@ async def audit_izvoz(request: Request, db: Session = Depends(get_db)) -> Respon
     ws = wb.active
     ws.title = "Audit log"
     from openpyxl.styles import Font
-    ws.append(["Čas", "Uporabnik", "IP", "Akcija", "Opis"])
+    dodaj_vrstico(ws, ["Čas", "Uporabnik", "IP", "Akcija", "Opis"])
     for cell in ws[1]:
         cell.font = Font(bold=True)
 
     for v in vnosi:
-        ws.append([
+        dodaj_vrstico(ws, [
             v.cas.isoformat() if v.cas else "",
             v.uporabnik or "",
             v.ip or "",

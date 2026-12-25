@@ -24,9 +24,11 @@ from openpyxl.utils import get_column_letter
 from ..database import get_db, sqlite_pot
 from ..models import Clan, Clanarina, Aktivnost, Nastavitev, ClanVloga
 from ..auth import require_login, is_admin, is_editor
-from ..config import get_nastavitev, get_tipi_clanstva, get_operaterski_razredi
+from ..config import get_nastavitev, get_tipi_clanstva, get_operaterski_razredi, znesek_v_stevilo
 from ..csrf import get_csrf_token, csrf_protect
 from ..audit_log import log_akcija
+from ..excel import dodaj_vrstico
+from ..upn import UPN_REFERENCA_PRIVZETO
 
 router = APIRouter(prefix="/izvoz")
 templates = Jinja2Templates(directory="app/templates")
@@ -93,14 +95,25 @@ def _zrs_config_privzeto(db: Session) -> dict:
 
 
 def _get_zrs_config(db: Session) -> dict:
-    """Prebere ZRS konfiguracijo iz baze (JSON). Ob manjkajočem ali neveljavnem zapisu vrne privzeto."""
+    """Prebere ZRS konfiguracijo iz baze (JSON). Ob manjkajočem ali neveljavnem zapisu vrne privzeto.
+
+    Tipi in razredi, dodani v nastavitvah po shranjevanju konfiguracije, dobijo privzeto
+    mapiranje – sicer bi njihovi člani brez opozorila izpadli iz prijave.
+    """
+    privzeto = _zrs_config_privzeto(db)
     raw = get_nastavitev(db, ZRS_CONFIG_KEY, "")
-    if raw:
-        try:
-            return json.loads(raw)
-        except Exception:
-            pass
-    return _zrs_config_privzeto(db)
+    if not raw:
+        return privzeto
+    try:
+        shranjeno = json.loads(raw)
+        return {
+            **privzeto,
+            **shranjeno,
+            "tipi": {**privzeto["tipi"], **shranjeno.get("tipi", {})},
+            "razredi": {**privzeto["razredi"], **shranjeno.get("razredi", {})},
+        }
+    except (ValueError, TypeError, AttributeError):
+        return privzeto
 
 
 def _zrs_vrednost(clan: Clan, kljuc: str, zap_st: int, config: dict):
@@ -143,7 +156,7 @@ UVOZ_STOLPCI_PRIVZETO: dict[str, str] = {
     "operaterski_razred": "operaterski razred, operaterski",
     "mobilni":            "mobilni telefon, mobilni",
     "telefon_doma":       "telefon doma",
-    "email":              "elektronska posta, e-mail, email",
+    "email":              "elektronska posta, elektronska pošta, e-pošta, e-mail, email",
     "soglasje":           "soglasje op, soglasje",
     "izjava":             "izjava",
     "es_stevilka":        "ES številka, es stevilka, es",
@@ -196,8 +209,8 @@ def _parse_datum_celice(v) -> date | None:
         return None
     if hasattr(v, "date"):
         return v.date()
-    s = str(v).strip()
-    for fmt in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y", "%d. %m. %Y"):
+    s = re.sub(r"\s+", "", str(v))
+    for fmt in ("%Y-%m-%d", "%d.%m.%Y", "%d/%m/%Y"):
         try:
             return datetime.strptime(s, fmt).date()
         except ValueError:
@@ -205,26 +218,66 @@ def _parse_datum_celice(v) -> date | None:
     return None
 
 
-_RE_REFERENCA = re.compile(r'si00\s*(\d+)-\d{4}', re.IGNORECASE)
+def _parse_referenca(vrednost, predloga: str = UPN_REFERENCA_PRIVZETO) -> int | None:
+    """Iz reference, ustvarjene po predlogi, vrne številko člana ({id} oz. {es}) ali None.
 
-
-def _parse_referenca(vrednost) -> int | None:
-    """Razčleni SI00 referenco UPN QR in vrne ID ali None.
-
-    Podprt format: ``SI00 1234-2026`` ali ``SI00 0056-2026``.
+    Predloga brez {id} in {es} člana ne določa. Presledki in vodilne ničle niso pomembni.
     """
-    if not vrednost:
+    spremenljivka = "{id}" if "{id}" in predloga else "{es}"
+    if not vrednost or spremenljivka not in predloga:
         return None
-    m = _RE_REFERENCA.search(str(vrednost).strip())
+    vzorec = re.escape(re.sub(r"\s+", "", predloga))
+    vzorec = vzorec.replace(re.escape(spremenljivka), r"(\d{1,15})", 1)
+    vzorec = vzorec.replace(re.escape("{leto}"), r"\d{4}")
+    vzorec = re.sub(r"\\\{(?:id|es)\\\}", r"\\d*", vzorec)
+    m = re.search(vzorec + r"(?!\d)", re.sub(r"\s+", "", str(vrednost)), re.IGNORECASE)
     return int(m.group(1)) if m else None
 
 
-def _najdi_clana_po_referenci(ref_id: int, db: Session) -> Clan | None:
-    """Poišče člana po ID-ju iz reference; fallback na ES številko."""
-    clan = db.query(Clan).filter(Clan.id == ref_id).first()
-    if clan:
-        return clan
-    return db.query(Clan).filter(Clan.es_stevilka == ref_id).first()
+def _najdi_clana_po_referenci(stevilka: int, predloga: str, db: Session) -> Clan | None:
+    """Predloga z {id}: ID člana, sicer ES številka. Predloga samo z {es}: le ES številka."""
+    if "{id}" in predloga:
+        clan = db.get(Clan, stevilka)
+        if clan:
+            return clan
+    return db.query(Clan).filter(Clan.es_stevilka == stevilka).first()
+
+
+def _vrstice_placil(vsebina: bytes, db: Session, mapping: dict[str, list[str]]):
+    """Predogled in potrditev uporabita ista pravila za prepoznavanje plačil.
+
+    Vrača slovarje; `razlog` je izpolnjen pri vrsticah, ki jih ni mogoče uvoziti.
+    """
+    predloga = get_nastavitev(db, "upn_referenca_predloga", UPN_REFERENCA_PRIVZETO)
+    for headers, row in _vrstice_excel(vsebina):
+        ref_id = _parse_referenca(_col(row, headers, *mapping.get("referenca", [])), predloga)
+        priimek = _col(row, headers, *mapping["priimek"]).title()
+        ime = _col(row, headers, *mapping["ime"]).title()
+        if ref_id is None and not priimek and not ime:
+            continue
+
+        zapis = {"priimek": priimek, "ime": ime, "clan": None, "metoda": "ime", "razlog": None,
+                 "datum": _parse_datum_celice(_celica(row, headers, *mapping["datum"])),
+                 "znesek": _col(row, headers, *mapping["znesek"])}
+        if not zapis["datum"]:
+            zapis["razlog"] = "Datum ni veljavno"
+            yield zapis
+            continue
+
+        # Referenca ima prednost pred imenom
+        if ref_id is not None:
+            zapis["clan"] = _najdi_clana_po_referenci(ref_id, predloga, db)
+        if zapis["clan"]:
+            zapis["metoda"] = "referenca"
+        elif priimek and ime:
+            soimenjaki = db.query(Clan).filter(Clan.priimek == priimek, Clan.ime == ime).limit(2).all()
+            if len(soimenjaki) == 1:
+                zapis["clan"] = soimenjaki[0]
+            elif soimenjaki:
+                zapis["razlog"] = "Več članov z istim imenom"
+        if not zapis["clan"] and not zapis["razlog"]:
+            zapis["razlog"] = "Član ni najden"
+        yield zapis
 
 
 def _parse_excel_placila_pregled(
@@ -233,67 +286,23 @@ def _parse_excel_placila_pregled(
     """Parsira Excel plačil in vrne (za_uvoz, preskoceni) za predogled."""
     za_uvoz:    list[dict] = []
     preskoceni: list[dict] = []
+    obstojeca = {(clan_id, leto) for clan_id, leto in db.query(Clanarina.clan_id, Clanarina.leto)}
 
-    for headers, row in _vrstice_excel(vsebina):
-        ref_raw   = _col(row, headers, *mapping.get("referenca", [])) if mapping.get("referenca") else ""
-        ref_id    = _parse_referenca(ref_raw)
-        priimek   = _col(row, headers, *mapping["priimek"])
-        ime       = _col(row, headers, *mapping["ime"])
-
-        if not ref_id and not priimek and not ime:
+    for z in _vrstice_placil(vsebina, db, mapping):
+        if z["razlog"]:
+            preskoceni.append({"priimek": z["priimek"], "ime": z["ime"], "razlog": z["razlog"]})
             continue
-
-        priimek_n = (priimek or "").strip().title()
-        ime_n     = (ime or "").strip().title()
-
-        # Datum iz stolpca
-        datum_val: date | None = None
-        for i, h in enumerate(headers):
-            if h and any(t.lower() in str(h).strip().lower() for t in mapping["datum"]):
-                datum_val = _parse_datum_celice(row[i].value)
-                break
-
-        if not datum_val:
-            preskoceni.append({
-                "priimek": priimek_n, "ime": ime_n,
-                "razlog": "Datum ni veljavno",
-            })
-            continue
-
-        # Identifikacija člana: referenca ima prednost pred imenom
-        clan: Clan | None = None
-        metoda = "ime"
-        if ref_id is not None:
-            clan = _najdi_clana_po_referenci(ref_id, db)
-            if clan:
-                metoda = "referenca"
-        if not clan and priimek_n and ime_n:
-            clan = db.query(Clan).filter(
-                Clan.priimek == priimek_n, Clan.ime == ime_n
-            ).first()
-
-        if not clan:
-            preskoceni.append({
-                "priimek": priimek_n, "ime": ime_n,
-                "razlog": "Član ni najden",
-            })
-            continue
-
-        leto = datum_val.year
-        znesek = _col(row, headers, *mapping["znesek"])
-        obstaja = db.query(Clanarina).filter(
-            Clanarina.clan_id == clan.id, Clanarina.leto == leto
-        ).first()
-
+        clan, leto = z["clan"], z["datum"].year
         za_uvoz.append({
             "priimek":       clan.priimek,
             "ime":           clan.ime,
             "leto":          leto,
-            "datum_placila": datum_val,
-            "znesek":        znesek,
-            "posodobi":      obstaja is not None,
-            "metoda":        metoda,
+            "datum_placila": z["datum"],
+            "znesek":        z["znesek"],
+            "posodobi":      (clan.id, leto) in obstojeca,
+            "metoda":        z["metoda"],
         })
+        obstojeca.add((clan.id, leto))
 
     return za_uvoz, preskoceni
 
@@ -305,55 +314,21 @@ def _uvozi_placila_workbook(
     uvozeni  = 0
     preskoceni = 0
 
-    for headers, row in _vrstice_excel(vsebina):
-        ref_raw = _col(row, headers, *mapping.get("referenca", [])) if mapping.get("referenca") else ""
-        ref_id  = _parse_referenca(ref_raw)
-        priimek = _col(row, headers, *mapping["priimek"])
-        ime     = _col(row, headers, *mapping["ime"])
-
-        if not ref_id and not priimek and not ime:
-            continue
-
-        priimek_n = (priimek or "").strip().title()
-        ime_n     = (ime or "").strip().title()
-
-        datum_val: date | None = None
-        for i, h in enumerate(headers):
-            if h and any(t.lower() in str(h).strip().lower() for t in mapping["datum"]):
-                datum_val = _parse_datum_celice(row[i].value)
-                break
-
-        if not datum_val:
+    for z in _vrstice_placil(vsebina, db, mapping):
+        if z["razlog"]:
             preskoceni += 1
             continue
-
-        # Identifikacija: referenca ima prednost
-        clan: Clan | None = None
-        if ref_id is not None:
-            clan = _najdi_clana_po_referenci(ref_id, db)
-        if not clan and priimek_n and ime_n:
-            clan = db.query(Clan).filter(
-                Clan.priimek == priimek_n, Clan.ime == ime_n
-            ).first()
-
-        if not clan:
-            preskoceni += 1
-            continue
-
-        leto   = datum_val.year
-        znesek = _col(row, headers, *mapping["znesek"]) or None
-
-        obstoječe = db.query(Clanarina).filter(
+        clan, leto = z["clan"], z["datum"].year
+        placilo = db.query(Clanarina).filter(
             Clanarina.clan_id == clan.id, Clanarina.leto == leto
         ).first()
-        if obstoječe:
-            obstoječe.datum_placila = datum_val
-            obstoječe.znesek        = znesek
-        else:
-            db.add(Clanarina(
-                clan_id=clan.id, leto=leto,
-                datum_placila=datum_val, znesek=znesek,
-            ))
+        if not placilo:
+            placilo = Clanarina(clan_id=clan.id, leto=leto)
+            db.add(placilo)
+        placilo.datum_placila = z["datum"]
+        if z["znesek"]:  # prazna celica ne izbriše že vpisanega zneska
+            placilo.znesek = z["znesek"]
+        db.flush()  # naslednja vrstica istega člana mora ta vnos najti
         uvozeni += 1
 
     db.commit()
@@ -385,62 +360,40 @@ KLJUCI_UVOZ = [
 # Pomožne funkcije za branje Excel stolpcev
 # ---------------------------------------------------------------------------
 
+def _celica(row, headers, *iskani):
+    """Vrne vrednost prvega stolpca, ki se ujema z enim od iskanih imen (natančno ujemanje ima prednost)."""
+    imena = [str(h).strip().lower() if h else "" for h in headers]
+    for iskanje in iskani:
+        if iskanje.lower() in imena:
+            return row[imena.index(iskanje.lower())]
+    for iskanje in iskani:  # vsebuje celo besedo
+        vzorec = r'(?<![a-zčšž])' + re.escape(iskanje.lower()) + r'(?![a-zčšž])'
+        for i, h in enumerate(imena):
+            if h and re.search(vzorec, h):
+                return row[i]
+    return None
+
+
 def _col(row, headers, *iskani) -> str:
-    """Vrni vrednost prvega stolpca ki se ujema z enim od iskalnih nizov."""
-    # 1. pass: natančno ujemanje
-    for iskanje in iskani:
-        for i, h in enumerate(headers):
-            if h and str(h).strip().lower() == iskanje.lower():
-                v = row[i].value
-                return str(v).strip() if v is not None else ""
-    # 2. pass: vsebuje (celo besedo)
-    for iskanje in iskani:
-        for i, h in enumerate(headers):
-            if h:
-                h_l = str(h).strip().lower()
-                s_l = iskanje.lower()
-                if re.search(r'(?<![a-zčšž])' + re.escape(s_l) + r'(?![a-zčšž])', h_l):
-                    v = row[i].value
-                    return str(v).strip() if v is not None else ""
-    return ""
-
-
-def _parse_rd(row, headers, iskani: list[str]) -> date | None:
-    """Vrne datum veljavnosti RD ali None. iskani = seznam možnih imen stolpca."""
-    for i, h in enumerate(headers):
-        if h and any(t.lower() in str(h).strip().lower() for t in iskani):
-            v = row[i].value
-            if v:
-                if hasattr(v, "date"):
-                    return v.date()
-                else:
-                    try:
-                        return datetime.strptime(str(v), "%Y-%m-%d").date()
-                    except Exception:
-                        pass
-            break
-    return None
-
-
-def _parse_datum_placila(row, headers, leto: int) -> date | None:
-    """Vrne datum plačila za izbrano leto ali None."""
-    for i, h in enumerate(headers):
-        if h and str(leto) in str(h):
-            v = row[i].value
-            if v:
-                if hasattr(v, "date"):
-                    return v.date()
-                elif str(v).strip().lower() not in ("", "ne", "n", "0"):
-                    try:
-                        return datetime.strptime(str(v), "%Y-%m-%d").date()
-                    except Exception:
-                        return date(leto, 1, 1)
-            break
-    return None
+    """Kot `_celica`, vrednost pa vrne kot besedilo."""
+    v = _celica(row, headers, *iskani)
+    return str(v).strip() if v is not None else ""
 
 
 class NapakaExcel(ValueError):
     pass
+
+
+def _vrednosti_lista(ws):
+    """Vrne vrstice lista kot sezname vrednosti, dolge vsaj toliko kot glava.
+
+    Nekateri programi zapišejo napačne dimenzije lista ali izpustijo prazne celice na koncu vrstic.
+    """
+    ws.reset_dimensions()
+    sirina = 0
+    for row in ws.iter_rows(values_only=True):
+        sirina = sirina or len(row)
+        yield [*row, *[None] * (sirina - len(row))]
 
 
 def _vrstice_excel(vsebina: bytes):
@@ -449,8 +402,8 @@ def _vrstice_excel(vsebina: bytes):
         wb = load_workbook(io.BytesIO(vsebina), data_only=True, read_only=True)
         try:
             ime = next((ime for ime in wb.sheetnames if "Lista" in ime), wb.sheetnames[0])
-            rows = wb[ime].iter_rows()
-            headers = [cell.value for cell in next(rows, ())]
+            rows = _vrednosti_lista(wb[ime])
+            headers = next(rows, [])
             if not any(headers):
                 raise NapakaExcel("Datoteka je prazna ali nima naslovov stolpcev.")
             for row in rows:
@@ -493,7 +446,7 @@ def _parse_excel_pregled(vsebina: bytes, db: Session, mapping: dict[str, list[st
             "ime": ime_n,
             "klicni_znak": _col(row, headers, *mapping["klicni_znak"]).strip().upper() or "–",
             "tip_clanstva": tip,
-            "veljavnost_rd": _parse_rd(row, headers, mapping["veljavnost_rd"]),
+            "veljavnost_rd": _parse_datum_celice(_celica(row, headers, *mapping["veljavnost_rd"])),
         }
 
         if obstaja:
@@ -539,7 +492,7 @@ def _uvozi_workbook(vsebina: bytes, db: Session, mapping: dict[str, list[str]]) 
             elektronska_posta=_col(row, headers, *mapping["email"]) or None,
             soglasje_op=_col(row, headers, *mapping["soglasje"]) or None,
             izjava=_col(row, headers, *mapping["izjava"]) or None,
-            veljavnost_rd=_parse_rd(row, headers, mapping["veljavnost_rd"]),
+            veljavnost_rd=_parse_datum_celice(_celica(row, headers, *mapping["veljavnost_rd"])),
             es_stevilka=es_stevilka,
             opombe=_col(row, headers, *mapping["opombe"]) or None,
             aktiven=True,
@@ -558,13 +511,11 @@ def _sestevki_placil(db: Session) -> list[dict]:
     po_letu: dict = defaultdict(lambda: {"st_placnikov": 0, "skupaj": 0.0, "brez_zneska": 0})
     for c in vsa:
         po_letu[c.leto]["st_placnikov"] += 1
-        if c.znesek and c.znesek.strip():
-            try:
-                po_letu[c.leto]["skupaj"] += float(c.znesek.replace(",", "."))
-            except ValueError:
-                po_letu[c.leto]["brez_zneska"] += 1
-        else:
+        znesek = znesek_v_stevilo(c.znesek)
+        if znesek is None:
             po_letu[c.leto]["brez_zneska"] += 1
+        else:
+            po_letu[c.leto]["skupaj"] += znesek
     return [
         {"leto": leto, **vrednosti}
         for leto, vrednosti in sorted(po_letu.items(), reverse=True)
@@ -649,12 +600,12 @@ async def izvoz_zrs(
     klub_naslov = get_nastavitev(db, "klub_naslov", "")
     klub_posta = get_nastavitev(db, "klub_posta", "")
     klub_email = get_nastavitev(db, "klub_email", "")
-    ws_klub.append(["Ime radiokluba:", klub_ime])
-    ws_klub.append(["Klicni znak:", klub_oznaka])
-    ws_klub.append(["Naslov:", klub_naslov])
-    ws_klub.append(["Pošta:", klub_posta])
-    ws_klub.append(["E-pošta:", klub_email])
-    ws_klub.append(["Leto prijave:", leto])
+    dodaj_vrstico(ws_klub, ["Ime radiokluba:", klub_ime])
+    dodaj_vrstico(ws_klub, ["Klicni znak:", klub_oznaka])
+    dodaj_vrstico(ws_klub, ["Naslov:", klub_naslov])
+    dodaj_vrstico(ws_klub, ["Pošta:", klub_posta])
+    dodaj_vrstico(ws_klub, ["E-pošta:", klub_email])
+    dodaj_vrstico(ws_klub, ["Leto prijave:", leto])
     ws_klub.column_dimensions["A"].width = 20
     ws_klub.column_dimensions["B"].width = 40
 
@@ -662,14 +613,14 @@ async def izvoz_zrs(
     ws = wb.create_sheet("ListaClanov")
     header_font = Font(bold=True)
     header_fill = PatternFill("solid", fgColor="DDEEFF")
-    ws.append([s["naziv"] for s in aktivni_stolpci])
+    dodaj_vrstico(ws, [s["naziv"] for s in aktivni_stolpci])
     for cell in ws[1]:
         cell.font = header_font
         cell.fill = header_fill
         cell.alignment = Alignment(horizontal="center")
 
     for zap_st, clan in enumerate(clani, start=1):
-        ws.append([_zrs_vrednost(clan, s["kljuc"], zap_st, config) for s in aktivni_stolpci])
+        dodaj_vrstico(ws, [_zrs_vrednost(clan, s["kljuc"], zap_st, config) for s in aktivni_stolpci])
 
     for ci, stolpec in enumerate(aktivni_stolpci, start=1):
         ws.column_dimensions[get_column_letter(ci)].width = _ZRS_COLUMN_WIDTHS.get(stolpec["kljuc"], 15)
@@ -721,10 +672,11 @@ async def zrs_nastavitve_shrani(
     stolpci: list[dict] = []
     i = 0
     while form.get(f"stolpec_kljuc_{i}") is not None:
+        red = str(form.get(f"stolpec_red_{i}", "")).strip()
         stolpci.append({
             "kljuc":      str(form.get(f"stolpec_kljuc_{i}")),
             "naziv":      str(form.get(f"stolpec_naziv_{i}", "")).strip(),
-            "vrstni_red": int(form.get(f"stolpec_red_{i}", i + 1)),  # type: ignore[arg-type]
+            "vrstni_red": int(red) if red.isdecimal() else i + 1,
             "vkljuci":    form.get(f"stolpec_vkljuci_{i}") == "1",
         })
         i += 1
@@ -794,12 +746,12 @@ async def izvozi_filtrirane_clane(
         "E-pošta", "Soglasje OP", "Izjava", "Veljavnost RD",
         "ES številka", "Aktiven", "Opombe",
     ]
-    ws.append(headers)
+    dodaj_vrstico(ws, headers)
     for cell in ws[1]:
         cell.font = header_font
 
     for clan in clani:
-        ws.append([
+        dodaj_vrstico(ws, [
             clan.id,
             clan.priimek,
             clan.ime,
@@ -856,12 +808,12 @@ async def backup_excel(request: Request, db: Session = Depends(get_db)) -> Respo
         "E-pošta", "Soglasje OP", "Izjava", "Veljavnost RD",
         "ES številka", "Aktiven", "Opombe",
     ]
-    ws.append(headers)
+    dodaj_vrstico(ws, headers)
     for cell in ws[1]:
         cell.font = header_font
 
     for clan in clani:
-        ws.append([
+        dodaj_vrstico(ws, [
             clan.id,
             clan.priimek,
             clan.ime,
@@ -884,13 +836,13 @@ async def backup_excel(request: Request, db: Session = Depends(get_db)) -> Respo
 
     # Sheet za clanarine
     ws2 = wb.create_sheet("Clanarine")
-    ws2.append(["ID", "Clan ID", "Priimek", "Ime", "Leto", "Datum plačila", "Znesek (€)", "Opombe"])
+    dodaj_vrstico(ws2, ["ID", "Clan ID", "Priimek", "Ime", "Leto", "Datum plačila", "Znesek (€)", "Opombe"])
     ws2[1][0].font = header_font
     clanarine = db.query(Clanarina).order_by(Clanarina.clan_id, Clanarina.leto.desc()).all()
     clan_map = {c.id: c for c in clani}
     for c in clanarine:
         clan = clan_map.get(c.clan_id)
-        ws2.append([
+        dodaj_vrstico(ws2, [
             c.id,
             c.clan_id,
             clan.priimek if clan else "",
@@ -903,14 +855,14 @@ async def backup_excel(request: Request, db: Session = Depends(get_db)) -> Respo
 
     # Sheet za aktivnosti
     ws3 = wb.create_sheet("Aktivnosti")
-    ws3.append(["ID", "Clan ID", "Priimek", "Ime", "Leto", "Datum aktivnosti", "Aktivnost", "Delovne ure"])
+    dodaj_vrstico(ws3, ["ID", "Clan ID", "Priimek", "Ime", "Leto", "Datum aktivnosti", "Aktivnost", "Delovne ure"])
     ws3[1][0].font = header_font
     aktivnosti = db.query(Aktivnost).order_by(
         Aktivnost.clan_id, Aktivnost.leto.desc(), Aktivnost.datum.desc()
     ).all()
     for a in aktivnosti:
         clan = clan_map.get(a.clan_id)
-        ws3.append([
+        dodaj_vrstico(ws3, [
             a.id,
             a.clan_id,
             clan.priimek if clan else "",
@@ -923,12 +875,12 @@ async def backup_excel(request: Request, db: Session = Depends(get_db)) -> Respo
 
     # Sheet za vloge
     ws4 = wb.create_sheet("Vloge")
-    ws4.append(["Priimek", "Ime", "Klicni znak", "Naziv", "Datum od", "Datum do", "Opombe"])
+    dodaj_vrstico(ws4, ["Priimek", "Ime", "Klicni znak", "Naziv", "Datum od", "Datum do", "Opombe"])
     ws4[1][0].font = header_font
     vloge = db.query(ClanVloga).order_by(ClanVloga.clan_id, ClanVloga.datum_od.desc()).all()
     for v in vloge:
         clan = clan_map.get(v.clan_id)
-        ws4.append([
+        dodaj_vrstico(ws4, [
             clan.priimek if clan else "",
             clan.ime if clan else "",
             clan.klicni_znak or "" if clan else "",
@@ -1404,7 +1356,7 @@ def _parse_akos_pregled(vsebina: bytes, db: Session) -> tuple[list[dict], int, l
     try:
         wb = load_workbook(io.BytesIO(vsebina), read_only=True)
         ws = wb.active
-        rows = list(ws.iter_rows(values_only=True))
+        rows = list(_vrednosti_lista(ws))
     except Exception:
         raise ValueError("Datoteka ni veljavna Excel datoteka.")
 
@@ -1425,12 +1377,11 @@ def _parse_akos_pregled(vsebina: bytes, db: Session) -> tuple[list[dict], int, l
     napake: list[str] = []
     for i, row in enumerate(rows[1:], start=2):
         kz_val = str(row[kz_idx]).strip().upper() if row[kz_idx] else ""
-        vd_val = str(row[vd_idx]).strip() if row[vd_idx] else ""
+        vd_val = row[vd_idx] or ""
         if not kz_val or not vd_val:
             continue
-        try:
-            nova = datetime.strptime(vd_val, "%d.%m.%Y").date()
-        except ValueError:
+        nova = _parse_datum_celice(vd_val)
+        if not nova:
             napake.append(f"Vrstica {i}: neveljaven datum '{vd_val}' za {kz_val}")
             continue
         akos[kz_val] = nova

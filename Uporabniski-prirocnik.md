@@ -292,7 +292,7 @@ Kot administrator odprite **Izvoz / Uvoz → Uvozi iz Excel**. Člane in plačil
 
 1. Kliknite **Prenesi predlogo s primerom (.xlsx)**. Predloga uporabi prvo nastavljeno ime vsakega stolpca.
 2. Na listu `Primer` si oglejte vzorčni vnos. Svoje člane vpišite na list `ListaVsi` od druge vrstice naprej. Program vrstice brez imena ali priimka preskoči.
-3. Veljavnost radijskega dovoljenja vnesite kot datum ali v obliki `2030-06-15`. Telefonske številke vnesite kot besedilo, da se ohrani začetna ničla. Oblika `.xlsx` omogoča oba tipa podatkov in ločena lista za vzorec in uvoz.
+3. Veljavnost radijskega dovoljenja vnesite kot datum ali v obliki `15.06.2030` oziroma `2030-06-15`. Telefonske številke vnesite kot besedilo, da se ohrani začetna ničla. Oblika `.xlsx` omogoča oba tipa podatkov in ločena lista za vzorec in uvoz.
 
 Pri lastni datoteki v prvo vrstico vpišite naslove stolpcev. Program izbere prvi list, ki v imenu vsebuje `Lista`. Če takega lista ni, uporabi prvega.
 
@@ -318,8 +318,8 @@ Aplikacija podpira dva načina za prepoznavo člana v vrstici:
 
 | Prioriteta | Metoda | Pogoj |
 |---|---|---|
-| 1. | **Po referenci** | Stolpec Referenca vsebuje vrednost v obliki `SI00 {ID}-{leto}` |
-| 2. | **Po imenu** | Ujemanje po priimku in imenu (fallback) |
+| 1. | **Po referenci** | Stolpec Referenca ustreza predlogi reference iz nastavitev UPN QR (privzeto `SI00 {id}-{leto}`) |
+| 2. | **Po imenu** | Ujemanje po priimku in imenu, če referenca člana ne določi. Če ima več članov isto ime, se vrstica preskoči |
 
 Referenca ima prednost – če je prisotna in veljavna, se ime ignorira. To je posebej koristno pri uvozu iz **bančnega izpiska**, kjer je referenca plačila zanesljivejši identifikator od imena.
 
@@ -332,7 +332,7 @@ SI00 1234-2026     ← s presledkom (UPN QR standard)
 SI0010-2026        ← brez presledka (nekateri bančni izpiski)
 ```
 
-Aplikacija sprejme oba formata. Del `1234` je interna ID-številka člana (vidna v URL kartice člana, npr. `/clani/1234`). Del `2026` je leto, ki se primerja z letom iz datuma plačila.
+Aplikacija sprejme oba formata. Del `1234` je interna ID-številka člana (vidna v URL kartice člana, npr. `/clani/1234`). Če predloga vsebuje samo `{es}`, je številka ES-številka člana. Predloga brez `{id}` in `{es}` člana ne določa, zato program uporabi ime. Leto članarine se določi iz datuma plačila, ne iz reference.
 
 Stolpec Referenca je **opcijski** – datoteke brez tega stolpca delajo enako kot prej (identifikacija samo po imenu).
 
@@ -341,7 +341,9 @@ Stolpec Referenca je **opcijski** – datoteke brez tega stolpca delajo enako ko
 Kliknite **Uvozi plačila** in pred potrditvijo preverite obe tabeli.
 
 - **Plačila za uvoz** – stolpec **Metoda** pokaže ali je bil član najden po referenci (modra značka) ali po imenu (siva značka)
-- **Preskočeni vnosi** – vrstice brez veljavnega datuma ali neprepoznanega člana
+- **Preskočeni vnosi** – vrstice brez veljavnega datuma, z neprepoznanim članom ali z več člani istega imena
+
+Če se član za isto leto v datoteki ponovi, velja zadnja vrstica. Prazen znesek ne izbriše že vpisanega.
 
 Za zapis pregledanih plačil kliknite **Potrdi uvoz**.
 

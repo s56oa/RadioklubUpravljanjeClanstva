@@ -8,7 +8,9 @@ from app.models import Base  # noqa: F401 – zagotovi registracijo vseh modelov
 
 config = context.config
 
-if config.config_file_name is not None:
+# Samo pri zagonu iz ukazne vrstice: znotraj aplikacije bi fileConfig odstranil njen dnevnik
+# (data/app.log) in izklopil vse obstoječe loggerje.
+if config.config_file_name is not None and not config.attributes.get("znotraj_aplikacije"):
     fileConfig(config.config_file_name)
 
 # Nastavi URL iz aplikacijske konfiguracije

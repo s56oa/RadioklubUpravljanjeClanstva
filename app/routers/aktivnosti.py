@@ -8,12 +8,18 @@ from sqlalchemy.orm import Session, joinedload
 from ..database import get_db
 from ..models import Aktivnost, Clan
 from ..auth import require_login, is_editor, is_admin
+from ..config import znesek_v_stevilo
 from ..csrf import get_csrf_token, csrf_protect
 from ..audit_log import log_akcija
 
 router = APIRouter(prefix="/aktivnosti")
 templates = Jinja2Templates(directory="app/templates")
 templates.env.globals["csrf_token"] = get_csrf_token
+
+
+def _delovne_ure(vrednost: str) -> float | None:
+    ure = znesek_v_stevilo(vrednost)
+    return ure if ure is not None and ure >= 0 else None
 
 
 @router.get("", response_class=HTMLResponse)
@@ -79,12 +85,7 @@ async def dodaj(
     if not opis:
         return RedirectResponse(url=f"/clani/{clan_id}", status_code=302)
 
-    ure: float | None = None
-    if delovne_ure.strip():
-        try:
-            ure = float(delovne_ure.replace(",", "."))
-        except ValueError:
-            pass
+    ure = _delovne_ure(delovne_ure)
 
     try:
         datum_parsed = date.fromisoformat(datum) if datum else None
@@ -140,12 +141,7 @@ async def uredi(
     except ValueError:
         return RedirectResponse(url=f"/clani/{clan_id}#aktivnosti", status_code=302)
 
-    ure: float | None = None
-    if delovne_ure.strip():
-        try:
-            ure = float(delovne_ure.replace(",", "."))
-        except ValueError:
-            pass
+    ure = _delovne_ure(delovne_ure)
 
     a.leto = leto
     a.datum = datum_parsed

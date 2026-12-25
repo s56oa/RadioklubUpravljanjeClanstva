@@ -8,15 +8,16 @@ from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
+from email.utils import formatdate
 
 from jinja2.sandbox import SandboxedEnvironment
 from sqlalchemy.orm import Session
 
-from .config import get_nastavitev, get_clanarina_zneski
+from .config import get_nastavitev
 
 _SMTP_TIMEOUT = 30  # sekund – brez timeouta nedosegljiv SMTP strežnik blokira celotno aplikacijo
 from .models import Clan
-from .upn import generiraj_upn_png
+from .upn import generiraj_upn_png, podatki_upn
 
 
 def get_smtp_nastavitve(db: Session) -> dict:
@@ -32,42 +33,6 @@ def get_smtp_nastavitve(db: Session) -> dict:
         "geslo": get_nastavitev(db, "smtp_geslo", ""),
         "od": get_nastavitev(db, "smtp_od", ""),
     }
-
-
-def _qr_png_bytes(clan: Clan, leto: int, db: Session) -> bytes:
-    """Generira UPN QR PNG in vrne raw bytes (za CID inline attachment)."""
-    iban = get_nastavitev(db, "klub_iban", "")
-    ime_kluba = get_nastavitev(db, "klub_ime", "")
-    ulica_kluba = get_nastavitev(db, "klub_naslov", "")
-    kraj_kluba = get_nastavitev(db, "klub_posta", "")
-    ref_predloga = get_nastavitev(db, "upn_referenca_predloga", "SI00 {id}-{leto}")
-    namen = get_nastavitev(db, "upn_namen", "OTHR")
-    opis_predloga = get_nastavitev(db, "upn_opis_predloga", "Članarina {leto}")
-
-    referenca = (
-        ref_predloga
-        .replace("{leto}", str(leto))
-        .replace("{id}", str(clan.id))
-        .replace("{es}", str(clan.es_stevilka) if clan.es_stevilka else "")
-    )
-    opis = opis_predloga.replace("{leto}", str(leto))
-
-    zneski = get_clanarina_zneski(db)
-    znesek = zneski.get(clan.tip_clanstva) if clan.tip_clanstva else None
-
-    return generiraj_upn_png(
-        ime_placnika=f"{clan.priimek} {clan.ime}",
-        ulica_placnika=clan.naslov_ulica or "",
-        kraj_placnika=clan.naslov_posta or "",
-        iban_prejemnika=iban,
-        referenca=referenca,
-        ime_prejemnika=ime_kluba,
-        ulica_prejemnika=ulica_kluba,
-        kraj_prejemnika=kraj_kluba,
-        opis=opis,
-        znesek_eur=znesek,
-        namen=namen,
-    )
 
 
 def _clan_context(clan: Clan, leto: int, qr_img_tag: str = "",
@@ -95,7 +60,8 @@ def _clan_context(clan: Clan, leto: int, qr_img_tag: str = "",
     }
 
 
-def _render_predloga(telo_html: str, clan: Clan, leto: int, qr_img_tag: str) -> str:
+def _render_predloga(telo_html: str, clan: Clan, leto: int, qr_img_tag: str,
+                     klub_ime: str = "", klub_oznaka: str = "") -> str:
     """Renderira HTML predlogo z Jinja2 spremenljivkami.
 
     Uporablja SandboxedEnvironment, ki preprečuje dostop do nevarnih Python
@@ -105,10 +71,10 @@ def _render_predloga(telo_html: str, clan: Clan, leto: int, qr_img_tag: str) -> 
     Dostopne spremenljivke: ime, priimek, klicni_znak, leto, qr_koda,
     naslov_ulica, naslov_posta, tip_clanstva, klicni_znak_nosilci,
     operaterski_razred, mobilni_telefon, telefon_doma, elektronska_posta,
-    veljavnost_rd (DD. MM. LLLL ali ""), es_stevilka, opombe.
+    veljavnost_rd (DD. MM. LLLL ali ""), es_stevilka, opombe, klub_ime, klub_oznaka.
     """
     env = SandboxedEnvironment(autoescape=False)
-    return env.from_string(telo_html).render(**_clan_context(clan, leto, qr_img_tag))
+    return env.from_string(telo_html).render(**_clan_context(clan, leto, qr_img_tag, klub_ime, klub_oznaka))
 
 
 def posli_email(
@@ -130,14 +96,14 @@ def posli_email(
     klub_oznaka = get_nastavitev(db, "klub_oznaka", "")
 
     if vkljuci_qr:
-        qr_bytes = _qr_png_bytes(clan, leto, db)
+        qr_bytes = generiraj_upn_png(**podatki_upn(clan, leto, db))
         # CID referenca – email odjemalci (Gmail, Outlook, Apple Mail) ne prikazujejo
         # data: URI slik, podpirajo pa CID inline attachmente (RFC 2392)
         qr_img_tag = '<img src="cid:qr_koda" alt="UPN QR koda" style="max-width:200px;">'
     else:
         qr_bytes = None
         qr_img_tag = ""
-    html_telo = _render_predloga(telo_predloga, clan, leto, qr_img_tag)
+    html_telo = _render_predloga(telo_predloga, clan, leto, qr_img_tag, klub_ime, klub_oznaka)
 
     # Render zadeve (iste spremenljivke kot telo, brez qr_koda)
     env = SandboxedEnvironment(autoescape=False)
@@ -172,6 +138,7 @@ def posli_email(
     else:
         send_msg = content_part
 
+    send_msg["Date"] = formatdate(localtime=True)
     send_msg["Subject"] = zadeva
     send_msg["From"] = od
     send_msg["To"] = na

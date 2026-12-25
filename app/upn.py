@@ -5,7 +5,37 @@ Format: https://www.zbs-giz.si/news/upn-qr
 Kodiranje: ISO-8859-2 (byte mode QR).
 """
 import io
+
 import segno
+from sqlalchemy.orm import Session
+
+from .config import get_clanarina_zneski, get_nastavitev
+from .models import Clan
+
+UPN_REFERENCA_PRIVZETO = "SI00 {id}-{leto}"
+UPN_NAMEN_PRIVZETO = "OTHR"
+UPN_OPIS_PRIVZETO = "Članarina {leto}"
+
+
+def podatki_upn(clan: Clan, leto: int, db: Session) -> dict:
+    """Vrne argumente za generiraj_upn_png/svg po nastavitvah kluba."""
+    def izpolni(predloga: str) -> str:
+        return (predloga.replace("{leto}", str(leto)).replace("{id}", str(clan.id))
+                .replace("{es}", str(clan.es_stevilka or "")))
+
+    return {
+        "ime_placnika": f"{clan.priimek} {clan.ime}",
+        "ulica_placnika": clan.naslov_ulica or "",
+        "kraj_placnika": clan.naslov_posta or "",
+        "iban_prejemnika": get_nastavitev(db, "klub_iban"),
+        "referenca": izpolni(get_nastavitev(db, "upn_referenca_predloga", UPN_REFERENCA_PRIVZETO)),
+        "ime_prejemnika": get_nastavitev(db, "klub_ime"),
+        "ulica_prejemnika": get_nastavitev(db, "klub_naslov"),
+        "kraj_prejemnika": get_nastavitev(db, "klub_posta"),
+        "opis": izpolni(get_nastavitev(db, "upn_opis_predloga", UPN_OPIS_PRIVZETO)),
+        "znesek_eur": get_clanarina_zneski(db).get(clan.tip_clanstva),
+        "namen": get_nastavitev(db, "upn_namen", UPN_NAMEN_PRIVZETO),
+    }
 
 
 def _obreži(vrednost: str, max_d: int) -> str:
@@ -67,7 +97,8 @@ def _generiraj_qr(vsebina: str) -> segno.QRCode:
     """Generira segno QR objekt iz UPN vsebine."""
     kv = _kontrolna_vsota(vsebina)
     qr_vsebina = vsebina + kv + "\n"   # trailing \n po ZBS spec
-    qr_bytes = qr_vsebina.encode("iso-8859-2")
+    # Znaki zunaj ISO-8859-2 (npr. ñ) ne smejo preprečiti plačila; dolžina ostane enaka
+    qr_bytes = qr_vsebina.replace("–", "-").replace("—", "-").encode("iso-8859-2", errors="replace")
     try:
         return segno.make(qr_bytes, error="M")
     except Exception:

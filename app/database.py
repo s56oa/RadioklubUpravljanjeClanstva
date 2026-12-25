@@ -14,12 +14,14 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
 @event.listens_for(Engine, "connect")
-def _vklopi_tuje_kljuce(dbapi_conn, _record) -> None:
-    """SQLite privzeto NE uveljavlja tujih ključev – vklopimo jih za vsako povezavo."""
+def _pripravi_sqlite(dbapi_conn, _record) -> None:
+    """Vklopi tuje ključe (privzeto izklopljeni) in lower(), ki pozna tudi Č, Š in Ž."""
     if isinstance(dbapi_conn, sqlite3.Connection):
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA foreign_keys=ON")
         cur.close()
+        dbapi_conn.create_function(
+            "lower", 1, lambda v: v.lower() if isinstance(v, str) else v, deterministic=True)
 
 
 def sqlite_pot(url: str | None = None) -> str | None:

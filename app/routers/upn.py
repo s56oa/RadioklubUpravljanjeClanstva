@@ -5,8 +5,7 @@ from sqlalchemy.orm import Session
 from ..database import get_db
 from ..models import Clan
 from ..auth import require_login
-from ..config import get_nastavitev, get_clanarina_zneski
-from ..upn import generiraj_upn_svg, generiraj_upn_png
+from ..upn import generiraj_upn_svg, generiraj_upn_png, podatki_upn
 
 router = APIRouter(prefix="/upn")
 
@@ -26,37 +25,7 @@ async def upn_qr(
     if not clan:
         return RedirectResponse(url="/clani", status_code=302)
 
-    iban = get_nastavitev(db, "klub_iban", "")
-    ime_kluba = get_nastavitev(db, "klub_ime", "")
-    ulica_kluba = get_nastavitev(db, "klub_naslov", "")
-    kraj_kluba = get_nastavitev(db, "klub_posta", "")
-    ref_predloga = get_nastavitev(db, "upn_referenca_predloga", "SI00 5-{leto}")
-    namen = get_nastavitev(db, "upn_namen", "OTHR")
-    opis_predloga = get_nastavitev(db, "upn_opis_predloga", "Članarina {leto}")
-
-    referenca = ref_predloga.replace("{leto}", str(leto)).replace(
-        "{id}", str(clan.id)
-    ).replace(
-        "{es}", str(clan.es_stevilka) if clan.es_stevilka else ""
-    )
-    opis = opis_predloga.replace("{leto}", str(leto))
-
-    zneski = get_clanarina_zneski(db)
-    znesek = zneski.get(clan.tip_clanstva) if clan.tip_clanstva else None
-
-    svg = generiraj_upn_svg(
-        ime_placnika=f"{clan.priimek} {clan.ime}",
-        ulica_placnika=clan.naslov_ulica or "",
-        kraj_placnika=clan.naslov_posta or "",
-        iban_prejemnika=iban,
-        referenca=referenca,
-        ime_prejemnika=ime_kluba,
-        ulica_prejemnika=ulica_kluba,
-        kraj_prejemnika=kraj_kluba,
-        opis=opis,
-        znesek_eur=znesek,
-        namen=namen,
-    )
+    svg = generiraj_upn_svg(**podatki_upn(clan, leto, db))
     return Response(content=svg, media_type="image/svg+xml")
 
 
@@ -76,37 +45,7 @@ async def upn_qr_png(
     if not clan:
         return Response(content=b"", status_code=404)
 
-    iban = get_nastavitev(db, "klub_iban", "")
-    ime_kluba = get_nastavitev(db, "klub_ime", "")
-    ulica_kluba = get_nastavitev(db, "klub_naslov", "")
-    kraj_kluba = get_nastavitev(db, "klub_posta", "")
-    ref_predloga = get_nastavitev(db, "upn_referenca_predloga", "SI00 5-{leto}")
-    namen = get_nastavitev(db, "upn_namen", "OTHR")
-    opis_predloga = get_nastavitev(db, "upn_opis_predloga", "Članarina {leto}")
-
-    referenca = ref_predloga.replace("{leto}", str(leto)).replace(
-        "{id}", str(clan.id)
-    ).replace(
-        "{es}", str(clan.es_stevilka) if clan.es_stevilka else ""
-    )
-    opis = opis_predloga.replace("{leto}", str(leto))
-
-    zneski = get_clanarina_zneski(db)
-    znesek = zneski.get(clan.tip_clanstva) if clan.tip_clanstva else None
-
-    png = generiraj_upn_png(
-        ime_placnika=f"{clan.priimek} {clan.ime}",
-        ulica_placnika=clan.naslov_ulica or "",
-        kraj_placnika=clan.naslov_posta or "",
-        iban_prejemnika=iban,
-        referenca=referenca,
-        ime_prejemnika=ime_kluba,
-        ulica_prejemnika=ulica_kluba,
-        kraj_prejemnika=kraj_kluba,
-        opis=opis,
-        znesek_eur=znesek,
-        namen=namen,
-    )
+    png = generiraj_upn_png(**podatki_upn(clan, leto, db))
     es = clan.es_stevilka or str(clan.id)
     filename = f"{es}_{leto}.png"
     return Response(

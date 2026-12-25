@@ -97,6 +97,7 @@ UpravljanjeClanstva/
 │   ├── config.py         – branje nastavitev iz baze
 │   ├── csrf.py           – CSRF token zaščita
 │   ├── audit_log.py      – log_akcija() helper
+│   ├── excel.py          – dodaj_vrstico(): varen zapis v izvoze .xlsx
 │   ├── upn.py            – UPN QR generiranje (ZBS standard, segno)
 │   ├── email.py          – SMTP pošiljanje, UPN QR CID inline embed, Jinja2 render predlog, pogojni QR (vkljuci_qr), priponke podpora (MIMEMultipart mixed)
 │   ├── email_predloge_seed.py – seed 6 predlog (2 plačilni z QR, 3 tematski: potečena RD, podatki člana, univerzalna; 1 kartica brez QR)
@@ -775,10 +776,10 @@ python3 maintenance/backup_baze.py --mapa /backup/radioklub --ohrani 30
 
 ```bash
 # Enkraten backup iz tekočega vsebnika
-docker compose exec app python3 maintenance/backup_baze.py --ohrani 30
+docker compose exec clanstvo python3 maintenance/backup_baze.py --ohrani 30
 
 # Cron na gostitelju, ki kliče docker exec
-0 2 * * *  docker compose -f /opt/radioklub-clanstvo/docker-compose.yml exec -T app \
+0 2 * * *  docker compose -f /opt/radioklub-clanstvo/docker-compose.yml exec -T clanstvo \
              python3 maintenance/backup_baze.py --ohrani 30
 ```
 
@@ -835,10 +836,10 @@ Skripta vrne izhodni kodi `0` (uspeh) ali `1` (napaka ali neveljavni argumenti).
 
 ```bash
 # Enkratno čiščenje
-docker compose exec app python3 maintenance/cisti_audit_log.py --dni 365 -y
+docker compose exec clanstvo python3 maintenance/cisti_audit_log.py --dni 365 -y
 
 # Cron na gostitelju
-0 3 1 * *  docker compose -f /opt/radioklub-clanstvo/docker-compose.yml exec -T app \
+0 3 1 * *  docker compose -f /opt/radioklub-clanstvo/docker-compose.yml exec -T clanstvo \
              python3 maintenance/cisti_audit_log.py --dni 365 -y
 ```
 
@@ -1332,7 +1333,7 @@ Dependabot (`.github/dependabot.yml`) mesečno predlaga posodobitve za Python pa
 
 ## 12. Testi
 
-Odvisnosti za razvoj v `requirements-dev.txt` vključujejo vse odvisnosti aplikacije, pytest 9.2.0 in httpx2 2.18.2. Starlette 1.11.2 je odpravil opozorilo o zastarelem imenu `anyio.abc.BlockingPortal` v testnem odjemalcu. Dne 25. 12. 2026 je vseh 209 testov na Pythonu 3.14 uspelo brez opozoril.
+Odvisnosti za razvoj v `requirements-dev.txt` vključujejo vse odvisnosti aplikacije, pytest 9.2.0 in httpx2 2.18.2. Starlette 1.11.2 je odpravil opozorilo o zastarelem imenu `anyio.abc.BlockingPortal` v testnem odjemalcu. Dne 25. 12. 2026 je vseh 243 testov na Pythonu 3.14 uspelo brez opozoril.
 
 Teste zaženite v ločeni razvojni kopiji ali začasnem vsebniku. Zagon aplikacije med testi počisti začasne datoteke v `data/tmp/`.
 
@@ -1360,7 +1361,8 @@ python -m pytest tests/ -q -W error::DeprecationWarning
 | `test_uvoz_placila.py` | _parse_referenca (veljaven/vodilne ničle/lowercase/brez vrednosti/napačen format/brez presledka), predogled po referenci/imenu/prioriteta/ES-številka/neobstoječ član/brez datuma, uvoz workbook (referenca, backward compat) | 14 |
 | `test_kartica.py` | PDF download (application/pdf, %PDF header), HTML prikaz (ime člana), brez pravic (bralec → redirect), pošlji brez emaila (flash opozorilo), pošlji mock SMTP (audit log kartica_poslana) | 5 |
 | `test_v129.py` | XSS v JS atributih (vloge, skupine, predloge, uporabniki), brez inline handlerjev v predlogah, CSP nonce + SRI, validacija sej (deaktiviran/izbrisan/sprememba vloge), admin lastna vloga, audit log (reset gesla, skupine, ZRS/uvoz nastavitve), brisanje skupin samo admin, PRAGMA foreign_keys + neobstoječ clan_id, izbris uporabnika z napravo, kaskadni izbris člana, migracije skladne z modeli, migracija 010 čisti sirote, ZRS ne-ASCII oznaka + privzeto leto, AKOS URL-kodiranje, LIKE escape, backup DB, značke tipov, bcrypt za neobstoječega, omejitev dolžine imena, TOTP replay, produkcijske zahteve, SMTP timeout, FK po migracijah | 39 |
-| **Skupaj** | | **209** |
+| `test_v130.py` | Uvoz plačil (referenca po predlogi, soimenjaki, ponovljene vrstice, izbira stolpca, prazen znesek), datoteke .xlsx drugih programov, datumi RD, ponovni uvoz lastnega izvoza, posebni znaki in formule v izvozih, novi tipi v ZRS izvozu, seštevki, dnevnik po migracijah, iskanje s šumniki, dashboard, UPN QR, predloge e-pošte, audit log | 34 |
+| **Skupaj** | | **243** |
 
 ### Testna infrastruktura
 

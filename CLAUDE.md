@@ -16,7 +16,7 @@ python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 python3 -m pip install -r requirements-dev.txt
 python3 -m pip check
 python3 -m pytest tests/ -q -W error::DeprecationWarning
-# Preverjeno 25. 12. 2026 – 209 uspešnih testov brez opozoril
+# Preverjeno 25. 12. 2026 – 243 uspešnih testov brez opozoril
 ```
 
 ## Arhitektura
@@ -76,6 +76,9 @@ vrednost = request.session.pop("kljuc", None) # GET handler
 
 ### 8. Odvisnosti
 Urejaj samo `requirements*.in`; `requirements*.txt` (različice + kontrolne vsote) ustvari `uv pip compile` – ukaza sta v `Tehnicna-dokumentacija.md`, »Posodabljanje odvisnosti«.
+
+### 9. Izvoz v Excel
+Vrstice dodajaj z `dodaj_vrstico(ws, [...])` iz `app/excel.py`, ne z `ws.append` (formule, kontrolni znaki).
 
 ## Znani technical debt
 

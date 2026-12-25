@@ -290,6 +290,7 @@ def _run_migrations() -> None:
         os.path.join(os.path.dirname(__file__), "..", "alembic.ini")
     )
     cfg = AlembicConfig(ini_path)
+    cfg.attributes["znotraj_aplikacije"] = True
     inspector = sa_inspect(engine)
     tables = inspector.get_table_names()
     if "alembic_version" not in tables and "clani" in tables:

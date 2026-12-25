@@ -9,6 +9,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Kopiraj kodo
 COPY app/ ./app/
 COPY alembic/ ./alembic/
+COPY maintenance/ ./maintenance/
 COPY alembic.ini .
 COPY LICENSE .
 
