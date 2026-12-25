@@ -892,11 +892,14 @@ Migracije baze se izvedejo samodejno ob zagonu prek Alembic (`_run_migrations()`
 
 Vsak push na vejo `main` samodejno sproži GitHub Actions workflow (`.github/workflows/docker-publish.yml`), ki:
 
-1. Zgradi Docker image za **linux/amd64** in **linux/arm64** (Raspberry Pi)
-2. Potisne image v **GitHub Container Registry (GHCR)**: `ghcr.io/s56oa/radioklubupravljanjeclanstva`
-3. Označi image z `latest` (za `main` vejo) in verzijsko oznako (za git tage `v*`)
+1. Požene vse teste (`.github/workflows/tests.yml`) – če kateri ne uspe, se slika **ne** zgradi in ne objavi
+2. Zgradi Docker image za **linux/amd64** in **linux/arm64** (Raspberry Pi)
+3. Potisne image v **GitHub Container Registry (GHCR)**: `ghcr.io/s56oa/radioklubupravljanjeclanstva`
+4. Označi image z `latest` (za `main` vejo) in verzijsko oznako (za git tage `v*`)
 
 Workflow za avtentikacijo v GHCR uporablja samodejni `secrets.GITHUB_TOKEN` – **ni potrebnih dodatnih skrivnosti ali konfiguracije**.
+
+Isti testi se poženejo tudi ob vsakem pull requestu; ta slike ne objavi.
 
 ### Verzioniranje
 
@@ -955,7 +958,8 @@ Dostopno na: `https://github.com/s56oa/RadioklubUpravljanjeClanstva/pkgs/contain
 ```
 .github/
 └── workflows/
-    └── docker-publish.yml    ← CI/CD definicija
+    ├── docker-publish.yml    ← testi + gradnja in objava slike
+    └── tests.yml             ← testi (pull requesti in pred objavo)
 ```
 
 Ključne nastavitve workflowa:

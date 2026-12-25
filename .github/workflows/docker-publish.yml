@@ -12,7 +12,13 @@ env:
   IMAGE_NAME: ${{ github.repository_owner }}/radioklubupravljanjeclanstva
 
 jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+    permissions:
+      contents: read
+
   build-and-push:
+    needs: tests   # brez uspešnih testov se slika ne objavi
     runs-on: ubuntu-latest
     permissions:
       contents: read
