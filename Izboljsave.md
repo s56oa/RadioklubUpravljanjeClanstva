@@ -4,7 +4,7 @@
 
 Stanje delovne kopije 23. 12. 2026 po različici 1.29.
 
-- **Vmesnik.** Privzeta temna tema in preklop na svetlo temo pri prijavi, 2FA in v navigaciji. Grafi sledijo izbiri. Nastavljivi seznami prikazujejo od tri do pet vrstic.
+- **Vmesnik.** Svetla in temna tema, ki privzeto sledi nastavitvi naprave, ter ročni preklop pri prijavi, 2FA in v navigaciji. Grafi sledijo izbiri. Nastavljivi seznami prikazujejo od tri do pet vrstic.
 - **Uvoz.** Predloga XLSX z nastavljivimi naslovi in ločenim vzorcem. Predogledi so vezani na sejo in vrsto uvoza. Program preskoči ponovitve članov v isti datoteki, pojasni napake pri branju in ohrani prikaz nastavitev stolpcev.
 - **Gesla.** Obrazec za nastavitve omogoča menjavo in izrecni izbris gesla SMTP. Prijava podpira obstoječa gesla po prehodu na bcrypt 5.1.0.
 - **Odvisnosti in testi.** Posodobljeni so FastAPI, Starlette, Uvicorn, SQLAlchemy, bcrypt, python-multipart, aiofiles, HTTPX in razvojne odvisnosti. Štirje novi testi pokrivajo uvoz, nastavitve SMTP in mejo dolžine gesel. [Rezultati in zagon vseh 209 testov](Tehnicna-dokumentacija.md#12-testi)
