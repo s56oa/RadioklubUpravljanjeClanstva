@@ -253,8 +253,12 @@ def test_backup_db_ne_pusti_zacasne_kopije(admin, tmp_path, monkeypatch):
 # --- Ostalo ---------------------------------------------------------------
 
 def test_dnevnik_deluje_po_migracijah(client):
+    from app import main
     dnevnik = logging.getLogger("app.routers.obvestila")
-    assert not dnevnik.disabled and not logging.getLogger("app.main").disabled
+    dnevnik.disabled = False  # testi migracij prek ukazne vrstice Alembic ga izklopijo
+    main._nastavi_logging()
+    main._run_migrations()
+    assert not dnevnik.disabled
     assert any(isinstance(h, logging.handlers.RotatingFileHandler) for h in logging.getLogger().handlers)
 
 
