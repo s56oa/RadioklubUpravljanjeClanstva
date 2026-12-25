@@ -118,7 +118,7 @@ docker compose ps
 
 ### Testi
 
-V ločeni razvojni kopiji s Pythonom 3.14 zaženite spodnje ukaze. `requirements-dev.txt` vključuje tudi odvisnosti aplikacije. Zadnji preverjeni zagon je uspešno opravil vseh 209 testov brez opozoril.
+V ločeni razvojni kopiji s Pythonom 3.14 zaženite spodnje ukaze. `requirements-dev.txt` vključuje tudi odvisnosti aplikacije. Zadnji preverjeni zagon je uspešno opravil vseh 243 testov brez opozoril.
 
 ```bash
 python -m pip install -r requirements-dev.txt

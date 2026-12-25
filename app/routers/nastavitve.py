@@ -10,6 +10,7 @@ from ..config import get_seznam, get_tipi_clanstva, get_operaterski_razredi
 from ..models import TIPI_CLANSTVA_PRIVZETO, OPERATERSKI_RAZREDI_PRIVZETO, VLOGE_CLANOV_PRIVZETO
 from ..csrf import get_csrf_token, csrf_protect
 from ..audit_log import log_akcija
+from ..upn import UPN_NAMEN_PRIVZETO, UPN_OPIS_PRIVZETO, UPN_REFERENCA_PRIVZETO
 
 # Vsa polja članske kartice (v zaporedju prikaza)
 KARTICA_POLJA_VSA = [
@@ -46,8 +47,8 @@ KLJUCI_SEZNAM = [
 
 # UPN QR predloge
 KLJUCI_UPN = [
-    ("upn_referenca_predloga", "Predloga reference (spremenljivke: {leto}, {es})"),
-    ("upn_namen", "Koda namena (4 znaki, npr. MEMB)"),
+    ("upn_referenca_predloga", "Predloga reference (spremenljivke: {leto}, {id}, {es})"),
+    ("upn_namen", "Koda namena (4 znaki, npr. OTHR)"),
     ("upn_opis_predloga", "Predloga opisa plačila (spremenljivka: {leto})"),
 ]
 
@@ -80,9 +81,9 @@ async def nastavitve_stran(request: Request, db: Session = Depends(get_db)) -> R
 
     # UPN predloge – privzete vrednosti
     upn_privzeto = {
-        "upn_referenca_predloga": "SI00 5-{leto}",
-        "upn_namen": "MEMB",
-        "upn_opis_predloga": "Članarina {leto}",
+        "upn_referenca_predloga": UPN_REFERENCA_PRIVZETO,
+        "upn_namen": UPN_NAMEN_PRIVZETO,
+        "upn_opis_predloga": UPN_OPIS_PRIVZETO,
     }
     for k, v in upn_privzeto.items():
         if k not in nas or not nas[k]:
@@ -146,7 +147,7 @@ async def nastavitve_shrani(request: Request, db: Session = Depends(get_db), _cs
     db.commit()
 
     spremenjeni.append("kartica_polja")
-    log_akcija(db, user["ime"], "nastavitve_urejene",
+    log_akcija(db, user.get("uporabnisko_ime"), "nastavitve_urejene",
                f"Posodobljene nastavitve: {', '.join(spremenjeni)}",
                ip=request.client.host if request.client else None)
 

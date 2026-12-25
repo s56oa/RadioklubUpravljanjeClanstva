@@ -97,7 +97,8 @@ async def nov_shrani(
     if not is_admin(user):
         return RedirectResponse(url="/clani", status_code=302)
 
-    napaka_geslo = preveri_zahteve_gesla(geslo)
+    uporabnisko_ime = uporabnisko_ime.strip()
+    napaka_geslo = preveri_zahteve_gesla(geslo) if uporabnisko_ime else "Vnesite uporabniško ime."
     if napaka_geslo:
         return templates.TemplateResponse(
             request,
@@ -130,7 +131,7 @@ async def nov_shrani(
         vloga = "bralec"
 
     u = Uporabnik(
-        uporabnisko_ime=uporabnisko_ime.strip(),
+        uporabnisko_ime=uporabnisko_ime,
         geslo_hash=hash_geslo(geslo),
         ime_priimek=ime_priimek.strip() or None,
         vloga=vloga,
@@ -140,7 +141,7 @@ async def nov_shrani(
     db.commit()
     ip = request.client.host if request.client else None
     log_akcija(db, user.get("uporabnisko_ime") if user else None, "uporabnik_dodan",
-               f"Nov uporabnik: {uporabnisko_ime.strip()} ({vloga})", ip=ip)
+               f"Nov uporabnik: {uporabnisko_ime} ({vloga})", ip=ip)
     return RedirectResponse(url="/uporabniki", status_code=302)
 
 

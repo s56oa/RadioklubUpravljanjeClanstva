@@ -1,6 +1,21 @@
 """Pomožne funkcije za branje nastavitev iz baze."""
+import math
+import re
+
 from sqlalchemy.orm import Session
 from .models import Nastavitev, TIPI_CLANSTVA_PRIVZETO, OPERATERSKI_RAZREDI_PRIVZETO, VLOGE_CLANOV_PRIVZETO
+
+
+def znesek_v_stevilo(vrednost: str | None) -> float | None:
+    """Pretvori zapis zneska ('25', '25,50', '25 €', '1.000,00') v število ali None."""
+    zapis = re.sub(r"[\s€]", "", vrednost or "")
+    if "," in zapis:
+        zapis = zapis.replace(".", "").replace(",", ".")
+    try:
+        stevilo = float(zapis)
+    except ValueError:
+        return None
+    return stevilo if math.isfinite(stevilo) else None
 
 
 def get_nastavitev(db: Session, kljuc: str, privzeto: str = "") -> str:
@@ -38,8 +53,7 @@ def get_clanarina_zneski(db: Session) -> dict:
         vrstica = vrstica.strip()
         if "=" in vrstica:
             tip, zn_str = vrstica.split("=", 1)
-            try:
-                result[tip.strip()] = float(zn_str.strip())
-            except ValueError:
-                pass
+            znesek = znesek_v_stevilo(zn_str)
+            if znesek is not None:
+                result[tip.strip()] = znesek
     return result

@@ -8,7 +8,14 @@ Stanje delovne kopije 23. 12. 2026 po različici 1.29.
 - **Uvoz.** Predloga XLSX z nastavljivimi naslovi in ločenim vzorcem. Predogledi so vezani na sejo in vrsto uvoza. Program preskoči ponovitve članov v isti datoteki, pojasni napake pri branju in ohrani prikaz nastavitev stolpcev.
 - **Gesla.** Obrazec za nastavitve omogoča menjavo in izrecni izbris gesla SMTP. Prijava podpira obstoječa gesla po prehodu na bcrypt 5.1.0.
 - **Modernizacija.** Python 3.14, Bootstrap 5.3.9, Bootstrap Icons 1.13.2, Chart.js 4.6.4, DataTables 2.3.8, Responsive 3.0.8, jQuery 3.8.0 in novejši GitHub Actions. Vse odvisnosti so pripete s kontrolnimi vsotami, posodobitve predlaga Dependabot, Docker slika se pred objavo poskusno zažene.
-- **Odvisnosti in testi.** Posodobljeni so FastAPI, Starlette, Uvicorn, SQLAlchemy, bcrypt, python-multipart, aiofiles, HTTPX in razvojne odvisnosti. Štirje novi testi pokrivajo uvoz, nastavitve SMTP in mejo dolžine gesel. [Rezultati in zagon vseh 209 testov](Tehnicna-dokumentacija.md#12-testi)
+- **Odvisnosti in testi.** Posodobljeni so FastAPI, Starlette, Uvicorn, SQLAlchemy, bcrypt, python-multipart, aiofiles, HTTPX in razvojne odvisnosti. Štirje novi testi pokrivajo uvoz, nastavitve SMTP in mejo dolžine gesel. [Rezultati in zagon vseh 243 testov](Tehnicna-dokumentacija.md#12-testi)
+
+- **Pregled kode.** Popravljene napake:
+  - Uvoz plačil: referenca se bere po predlogi iz nastavitev (prej je lahko plačilo dobil napačen član), soimenjaki se preskočijo, ponovljena vrstica ne podvoji plačila, prazen znesek ne izbriše vpisanega.
+  - Uvoz: datumi RD v obliki `15.06.2030`, datumske celice AKOS, datoteke drugih programov, ponovni uvoz lastnega izvoza z e-naslovi.
+  - Izvoz: v prijavo ZRS so vključeni tudi naknadno dodani tipi članstva; posebni znaki in besedilo z `=` ne pokvarijo izvoza.
+  - Dnevnik `data/app.log` po zagonu spet beleži opozorila in napake; vzdrževalni skripti sta v Docker sliki.
+  - Iskanje ne razlikuje velikosti črk Č, Š in Ž; število neplačnikov šteje samo aktivne člane; zneski z decimalno vejico; privzeta referenca UPN je povsod enaka; ime kluba v besedilu e-pošte.
 
 ## Implementirane funkcionalnosti
 

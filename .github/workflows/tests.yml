@@ -54,6 +54,7 @@ jobs:
           for i in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/login | grep -q 'name="csrf_token"'; then
               docker exec clanstvo-test python --version
+              docker exec clanstvo-test python maintenance/backup_baze.py
               exit 0
             fi
             sleep 1

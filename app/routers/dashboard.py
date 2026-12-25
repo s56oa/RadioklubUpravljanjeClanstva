@@ -34,6 +34,13 @@ async def index(request: Request, db: Session = Depends(get_db)) -> Response:
         .count()
     )
 
+    neplacali_letos = (
+        db.query(Clan)
+        .filter(Clan.aktiven == True, ~Clan.clanarine.any(
+            (Clanarina.leto == leto_zdaj) & (Clanarina.datum_placila != None)))
+        .count()
+    )
+
     aktivnosti_letos = (
         db.query(Aktivnost).filter(Aktivnost.leto == leto_zdaj).count()
     )
@@ -86,7 +93,7 @@ async def index(request: Request, db: Session = Depends(get_db)) -> Response:
             "clani_aktivni": clani_aktivni,
             "clani_skupaj": clani_skupaj,
             "placali_letos": placali_letos,
-            "neplacali_letos": clani_aktivni - placali_letos,
+            "neplacali_letos": neplacali_letos,
             "aktivnosti_letos": aktivnosti_letos,
             "ure_letos": ure_letos,
             "leta": leta,

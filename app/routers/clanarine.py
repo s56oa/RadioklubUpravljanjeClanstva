@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, joinedload
 from ..database import get_db
 from ..models import Clanarina, Clan
 from ..auth import require_login, is_editor, is_admin
+from ..config import znesek_v_stevilo
 from ..csrf import get_csrf_token, csrf_protect
 from ..audit_log import log_akcija
 
@@ -45,12 +46,7 @@ async def seznam(
     for c in clanarine:
         if c.datum_placila:
             sestevki[c.leto]["stevilo_placanih"] += 1
-            if c.znesek:
-                try:
-                    val = float(c.znesek.replace(",", ".").replace("€", "").strip())
-                    sestevki[c.leto]["skupaj"] += val
-                except ValueError:
-                    pass
+            sestevki[c.leto]["skupaj"] += znesek_v_stevilo(c.znesek) or 0.0
     sestevki_sorted = sorted(sestevki.items(), reverse=True)
 
     return templates.TemplateResponse(
