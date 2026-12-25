@@ -895,7 +895,7 @@ Vsak push na vejo `main` samodejno sproži GitHub Actions workflow (`.github/wor
 1. Požene vse teste (`.github/workflows/tests.yml`) – če kateri ne uspe, se slika **ne** zgradi in ne objavi
 2. Zgradi Docker image za **linux/amd64** in **linux/arm64** (Raspberry Pi)
 3. Potisne image v **GitHub Container Registry (GHCR)**: `ghcr.io/s56oa/radioklubupravljanjeclanstva`
-4. Označi image z `latest` (za `main` vejo) in verzijsko oznako (za git tage `v*`)
+4. Označi image z `main` (push na vejo `main`, za preizkušanje) oziroma z verzijsko oznako in `latest` (git tag izdaje `vX.Y.Z`)
 
 Workflow za avtentikacijo v GHCR uporablja samodejni `secrets.GITHUB_TOKEN` – **ni potrebnih dodatnih skrivnosti ali konfiguracije**.
 
@@ -907,8 +907,9 @@ Git tagi morajo biti v formatu **semver** (`vMAJOR.MINOR.PATCH`), npr. `v1.12.0`
 
 | Trigger | Docker tagi |
 |---------|------------|
-| Push na `main` | `latest`, `main` |
-| Git tag `v1.19.0` | `1.19.0`, `1.19`, `1`, `latest` |
+| Push na `main` | `main` (samo za preizkušanje) |
+| Git tag `v1.19.0` | `1.19.0`, `1.19`, `latest` |
+| Git tag predizdaje `v1.19.0-rc1` | `1.19.0-rc1` |
 
 > **Opomba:** `v1.19` (brez patch) ni veljaven semver in workflow bo zatajil.
 > Vedno uporabite obliko `v1.19.0`.
