@@ -71,7 +71,7 @@ Ob napačnih podatkih se prikaže sporočilo o napaki. Po 10 zaporednih neuspeš
 
 ### Temna in svetla tema
 
-Ob prvem obisku je vključena temna tema. Za svetlo temo kliknite sonce, za vrnitev na temno temo pa luno. Na prijavnem obrazcu in pri vnosu kode 2FA je gumb zgoraj desno. Po prijavi je v navigaciji ob uporabniškem meniju. Na manjšem zaslonu najprej odprite meni.
+Ob prvem obisku aplikacija uporabi svetlo ali temno temo glede na nastavitev vaše naprave. Ko temo izberete sami, velja vaša izbira. Za svetlo temo kliknite sonce, za vrnitev na temno temo pa luno. Na prijavnem obrazcu in pri vnosu kode 2FA je gumb zgoraj desno. Po prijavi je v navigaciji ob uporabniškem meniju. Na manjšem zaslonu najprej odprite meni.
 
 Brskalnik si izbiro zapomni za ta naslov aplikacije. Če blokira lokalno shranjevanje, izbira velja do naslednjega nalaganja strani.
 

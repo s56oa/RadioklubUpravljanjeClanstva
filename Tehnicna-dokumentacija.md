@@ -75,7 +75,7 @@ FastAPI (uvicorn)       ← Python 3.12, port 8000
 
 ### Tema in nastavitve
 
-Skript `app/static/theme.js` pred prikazom strani nastavi Bootstrapov atribut `data-bs-theme`. Privzeta tema je temna. Izbira se shrani v `localStorage` pod ključem `clanstvo.theme`. Predloga `_theme_toggle.html` se uporablja v navigaciji, ob prijavi in pri 2FA. Dogodek `themechange` osveži barve grafov Chart.js.
+Skript `app/static/theme.js` pred prikazom strani nastavi Bootstrapov atribut `data-bs-theme`. Privzeta tema sledi nastavitvi naprave (`prefers-color-scheme`), tudi če se ta spremeni med uporabo. Ročna izbira ima prednost in se shrani v `localStorage` pod ključem `clanstvo.theme`. Predloga `_theme_toggle.html` se uporablja v navigaciji, ob prijavi in pri 2FA. Dogodek `themechange` osveži barve grafov Chart.js.
 
 ### Uvoz in predogledi
 

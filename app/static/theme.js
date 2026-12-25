@@ -1,11 +1,16 @@
 (() => {
   const root = document.documentElement;
   const key = 'clanstvo.theme';
+  const sistem = window.matchMedia('(prefers-color-scheme: dark)');
+  let izbira = null;
   try {
-    if (localStorage.getItem(key) === 'light') root.dataset.bsTheme = 'light';
+    const shranjena = localStorage.getItem(key);
+    if (shranjena === 'light' || shranjena === 'dark') izbira = shranjena;
   } catch {
     // Če je shramba blokirana, velja izbira le za trenutno stran.
   }
+  // Brez ročne izbire tema sledi nastavitvi naprave.
+  root.dataset.bsTheme = izbira || (sistem.matches ? 'dark' : 'light');
 
   document.addEventListener('DOMContentLoaded', () => {
     const button = document.querySelector('.theme-toggle');
@@ -16,13 +21,21 @@
       button.title = dark ? 'Preklopi na svetlo temo' : 'Preklopi na temno temo';
     }
 
-    updateButton();
-    button.addEventListener('click', () => {
-      root.dataset.bsTheme = root.dataset.bsTheme === 'dark' ? 'light' : 'dark';
+    function nastaviTemo(tema) {
+      root.dataset.bsTheme = tema;
       updateButton();
       document.dispatchEvent(new Event('themechange'));
+    }
+
+    updateButton();
+    sistem.addEventListener('change', () => {
+      if (!izbira) nastaviTemo(sistem.matches ? 'dark' : 'light');
+    });
+    button.addEventListener('click', () => {
+      izbira = root.dataset.bsTheme === 'dark' ? 'light' : 'dark';
+      nastaviTemo(izbira);
       try {
-        localStorage.setItem(key, root.dataset.bsTheme);
+        localStorage.setItem(key, izbira);
       } catch {
         // Brskalnik ne dovoljuje shranjevanja.
       }
