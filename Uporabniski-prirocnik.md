@@ -1,6 +1,6 @@
 # Uporabniški priročnik – Radio klub Člani
 
-*Različica 1.29 z neizdanimi spremembami · Posodobljeno 23. 12. 2026*
+*Različica 1.30 · Posodobljeno 25. 12. 2026*
 
 ---
 
@@ -888,4 +888,4 @@ Odkljukana polja se ne prikažejo na kartici (niti v PDF niti pri tisku).
 
 ---
 
-*Radio klub Člani – Upravljanje Članstva – različica 1.29 z neizdanimi spremembami (23. 12. 2026)*
+*Radio klub Člani – Upravljanje Članstva – različica 1.30 (25. 12. 2026)*

@@ -1,6 +1,6 @@
 # Varnostni pregled – S59DGO Upravljanje Članstva
 
-*Datum pregleda: 2026-02-23 | Posodobljeno 23. 12. 2026 (v1.29 z neizdanimi spremembami)*
+*Datum pregleda: 2026-02-23 | Posodobljeno 25. 12. 2026 (v1.30)*
 
 ---
 

@@ -1,7 +1,7 @@
 # CLAUDE.md – Radio klub Upravljanje Članstva
 
 Spletna aplikacija za upravljanje članstva radijskega kluba.
-Trenutna različica: **v1.29** (produkcijsko stabilna)
+Trenutna različica: **v1.30** (produkcijsko stabilna)
 
 ## Lokalni zagon
 
@@ -16,7 +16,7 @@ python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 python3 -m pip install -r requirements-dev.txt
 python3 -m pip check
 python3 -m pytest tests/ -q -W error::DeprecationWarning
-# Preverjeno 25. 12. 2026 – 253 uspešnih testov brez opozoril
+# Preverjeno 25. 12. 2026 – 257 uspešnih testov brez opozoril
 ```
 
 ## Arhitektura

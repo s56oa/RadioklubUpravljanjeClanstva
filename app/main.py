@@ -36,8 +36,8 @@ logger = logging.getLogger(__name__)
 # Varnostne nastavitve
 # ---------------------------------------------------------------------------
 
-APP_VERSION = "1.29"
-APP_RELEASE_DATE = "2026-09-17"
+APP_VERSION = "1.30"
+APP_RELEASE_DATE = "2026-12-25"
 
 # Preberi LICENSE ob zagonu (enkrat, ne ob vsaki zahtevi)
 try:
