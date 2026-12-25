@@ -1333,7 +1333,7 @@ Dependabot (`.github/dependabot.yml`) mesečno predlaga posodobitve za Python pa
 
 ## 12. Testi
 
-Odvisnosti za razvoj v `requirements-dev.txt` vključujejo vse odvisnosti aplikacije, pytest 9.2.0 in httpx2 2.18.2. Starlette 1.11.2 je odpravil opozorilo o zastarelem imenu `anyio.abc.BlockingPortal` v testnem odjemalcu. Dne 25. 12. 2026 je vseh 243 testov na Pythonu 3.14 uspelo brez opozoril.
+Odvisnosti za razvoj v `requirements-dev.txt` vključujejo vse odvisnosti aplikacije, pytest 9.2.0 in httpx2 2.18.2. Starlette 1.11.2 je odpravil opozorilo o zastarelem imenu `anyio.abc.BlockingPortal` v testnem odjemalcu. Dne 25. 12. 2026 je vseh 253 testov na Pythonu 3.14 uspelo brez opozoril.
 
 Teste zaženite v ločeni razvojni kopiji ali začasnem vsebniku. Zagon aplikacije med testi počisti začasne datoteke v `data/tmp/`.
 
@@ -1361,8 +1361,8 @@ python -m pytest tests/ -q -W error::DeprecationWarning
 | `test_uvoz_placila.py` | _parse_referenca (veljaven/vodilne ničle/lowercase/brez vrednosti/napačen format/brez presledka), predogled po referenci/imenu/prioriteta/ES-številka/neobstoječ član/brez datuma, uvoz workbook (referenca, backward compat) | 14 |
 | `test_kartica.py` | PDF download (application/pdf, %PDF header), HTML prikaz (ime člana), brez pravic (bralec → redirect), pošlji brez emaila (flash opozorilo), pošlji mock SMTP (audit log kartica_poslana) | 5 |
 | `test_v129.py` | XSS v JS atributih (vloge, skupine, predloge, uporabniki), brez inline handlerjev v predlogah, CSP nonce + SRI, validacija sej (deaktiviran/izbrisan/sprememba vloge), admin lastna vloga, audit log (reset gesla, skupine, ZRS/uvoz nastavitve), brisanje skupin samo admin, PRAGMA foreign_keys + neobstoječ clan_id, izbris uporabnika z napravo, kaskadni izbris člana, migracije skladne z modeli, migracija 010 čisti sirote, ZRS ne-ASCII oznaka + privzeto leto, AKOS URL-kodiranje, LIKE escape, backup DB, značke tipov, bcrypt za neobstoječega, omejitev dolžine imena, TOTP replay, produkcijske zahteve, SMTP timeout, FK po migracijah | 39 |
-| `test_v130.py` | Uvoz plačil (referenca po predlogi, soimenjaki, ponovljene vrstice, izbira stolpca, prazen znesek), datoteke .xlsx drugih programov, datumi RD, ponovni uvoz lastnega izvoza, posebni znaki in formule v izvozih, novi tipi v ZRS izvozu, seštevki, dnevnik po migracijah, iskanje s šumniki, dashboard, UPN QR, predloge e-pošte, audit log | 34 |
-| **Skupaj** | | **243** |
+| `test_v130.py` | Uvoz plačil (referenca po predlogi, soimenjaki, ponovljene vrstice, izbira stolpca, prazen znesek), datoteke .xlsx drugih programov, datumi RD, ponovni uvoz lastnega izvoza, posebni znaki in formule v izvozih, novi tipi v ZRS izvozu, seštevki, dnevnik po migracijah, iskanje s šumniki, dashboard, UPN QR, predloge e-pošte, audit log, odjava sej ob menjavi gesla, omejitve nalaganja, potrdilo SMTP | 44 |
+| **Skupaj** | | **253** |
 
 ### Testna infrastruktura
 

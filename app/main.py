@@ -13,7 +13,7 @@ from alembic import command as alembic_command
 
 from fastapi import FastAPI, Request, Form, Depends
 from sqlalchemy.orm import Session
-from fastapi.responses import RedirectResponse, HTMLResponse, Response
+from fastapi.responses import RedirectResponse, HTMLResponse, PlainTextResponse, Response
 from fastapi.templating import Jinja2Templates
 from fastapi.staticfiles import StaticFiles
 from starlette.middleware.sessions import SessionMiddleware
@@ -23,7 +23,7 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 from sqlalchemy import inspect as sa_inspect
 from .database import engine, SessionLocal, get_db
 from .models import Base, Uporabnik, Nastavitev, ZaupljivaNaprava, LoginPoizkus, TIPI_CLANSTVA_PRIVZETO, OPERATERSKI_RAZREDI_PRIVZETO, VLOGE_CLANOV_PRIVZETO
-from .auth import hash_geslo, preveri_geslo, preveri_totp, BCRYPT_MAX_BYTES, DUMMY_GESLO_HASH
+from .auth import hash_geslo, preveri_geslo, preveri_totp, BCRYPT_MAX_BYTES, DUMMY_GESLO_HASH, odtis_gesla, podatki_seje
 from .csrf import get_csrf_token, csrf_protect
 from .audit_log import log_akcija
 from .rate_limit import check_rate_limit, record_failed_attempt
@@ -74,6 +74,7 @@ PRIVZETE_NASTAVITVE = {
 
 _INACTIVITY_SECONDS = 30 * 60  # iztok seje ob neaktivnosti (30 min)
 _MAX_BODY_BYTES = 1 * 1024 * 1024  # max velikost normalnega POST zahtevka (1 MB)
+_MAX_UPLOAD_BODY_BYTES = 11 * 1024 * 1024  # nalaganje: datoteka do 10 MB + ostala polja obrazca
 _MAX_USERNAME_LEN = 150  # omejitev dolžine uporabniškega imena pri prijavi (audit log, rate limit)
 
 _PRIVZETI_SECRET_KEY = "radikoklub-dev-key-ZAMENJAJTE-v-produkciji"
@@ -144,21 +145,24 @@ def _db_iz_app(request: Request):
 class UserValidationMiddleware(BaseHTTPMiddleware):
     """Vsako zahtevo prijavljenega uporabnika preveri proti bazi.
 
-    Izbrisan ali deaktiviran uporabnik je takoj odjavljen; spremenjena vloga
-    se takoj odrazi v seji (brez čakanja na ponovno prijavo).
+    Izbrisan ali deaktiviran uporabnik je takoj odjavljen, prav tako vse seje, začete
+    pred menjavo gesla; spremenjena vloga se takoj odrazi v seji. Datoteke sprejme
+    samo od prijavljenih – preverjanje v usmerjevalniku pride šele po branju telesa.
     """
 
     _SKIP_PATHS_PREFIX = ("/static/",)
 
     async def dispatch(self, request: Request, call_next):
         seja = request.session.get("uporabnik")
+        if not seja and request.method == "POST" and request.url.path in _UPLOAD_PATHS:
+            return RedirectResponse(url="/login", status_code=302)
         if seja and not request.url.path.startswith(self._SKIP_PATHS_PREFIX):
             db, gen = _db_iz_app(request)
             try:
                 u = db.get(Uporabnik, seja.get("id"))
             finally:
                 gen.close()
-            if not u or not u.aktiven:
+            if not u or not u.aktiven or seja.get("odtis") != odtis_gesla(u):
                 request.session.clear()
                 return RedirectResponse(url="/login", status_code=302)
             if u.vloga != seja.get("vloga") or u.uporabnisko_ime != seja.get("uporabnisko_ime"):
@@ -170,28 +174,20 @@ _UPLOAD_PATHS = {"/izvoz/uvozi", "/izvoz/uvozi-akos", "/izvoz/uvozi-placila"}
 
 
 class ContentSizeLimitMiddleware(BaseHTTPMiddleware):
-    """Zavrne POST/PUT/PATCH zahteve z body > 1 MB (razen upload endpointov ki imajo lastno omejitev).
+    """Zavrne POST/PUT/PATCH zahteve z body > 1 MB (nalaganje datotek > 11 MB), še preden telo prebere.
 
-    Zavrne tudi zahteve brez Content-Length headerja (prepreči chunked bypass).
+    Zavrne tudi zahteve brez veljavnega Content-Length headerja (prepreči chunked bypass).
     """
 
     async def dispatch(self, request: Request, call_next):
         if request.method in ("POST", "PUT", "PATCH"):
-            if request.url.path not in _UPLOAD_PATHS:
-                content_length = request.headers.get("content-length")
-                if content_length is None:
-                    from fastapi.responses import PlainTextResponse
-                    return PlainTextResponse(
-                        "Content-Length header je zahtevan.", status_code=411
-                    )
-                try:
-                    if int(content_length) > _MAX_BODY_BYTES:
-                        from fastapi.responses import PlainTextResponse
-                        return PlainTextResponse(
-                            "Zahtevek je prevelik (max 1 MB).", status_code=413
-                        )
-                except ValueError:
-                    pass
+            meja = _MAX_UPLOAD_BODY_BYTES if request.url.path in _UPLOAD_PATHS else _MAX_BODY_BYTES
+            dolzina = request.headers.get("content-length", "")
+            if not (dolzina.isascii() and dolzina.isdigit()):
+                return PlainTextResponse("Content-Length header je zahtevan.", status_code=411)
+            if int(dolzina) > meja:
+                return PlainTextResponse(
+                    f"Zahtevek je prevelik (max {meja // 1024 // 1024} MB).", status_code=413)
         return await call_next(request)
 
 
@@ -478,12 +474,7 @@ async def login(
                 )
                 if naprava:
                     request.session.clear()
-                    request.session["uporabnik"] = {
-                        "id": u.id,
-                        "ime": u.ime_priimek or u.uporabnisko_ime,
-                        "vloga": u.vloga,
-                        "uporabnisko_ime": u.uporabnisko_ime,
-                    }
+                    request.session["uporabnik"] = podatki_seje(u)
                     log_akcija(db, uporabnisko_ime, "login_2fa_zaupljiva",
                                f"Prijava z zaupljivo napravo: {uporabnisko_ime}", ip=ip)
                     return RedirectResponse(url="/clani", status_code=302)
@@ -494,12 +485,7 @@ async def login(
             return RedirectResponse(url="/login/2fa", status_code=302)
 
         request.session.clear()  # Prepreči session fixation
-        request.session["uporabnik"] = {
-            "id": u.id,
-            "ime": u.ime_priimek or u.uporabnisko_ime,
-            "vloga": u.vloga,
-            "uporabnisko_ime": u.uporabnisko_ime,
-        }
+        request.session["uporabnik"] = podatki_seje(u)
         logger.info(f"Uspešna prijava: {uporabnisko_ime} ({ip})")
         log_akcija(db, uporabnisko_ime, "login_ok", f"Prijava: {uporabnisko_ime}", ip=ip)
         return RedirectResponse(url="/clani", status_code=302)
@@ -551,12 +537,7 @@ async def login_2fa(
     if preveri_totp(u, koda):
         db.commit()  # shrani totp_zadnji_korak (replay zaščita)
         request.session.pop("_2fa_cakanje", None)
-        request.session["uporabnik"] = {
-            "id": u.id,
-            "ime": u.ime_priimek or u.uporabnisko_ime,
-            "vloga": u.vloga,
-            "uporabnisko_ime": u.uporabnisko_ime,
-        }
+        request.session["uporabnik"] = podatki_seje(u)
         logger.info(f"Uspešna 2FA prijava: {uporabnisko_ime} ({ip})")
         log_akcija(db, uporabnisko_ime, "login_ok", f"Prijava (2FA): {uporabnisko_ime}", ip=ip)
         response = RedirectResponse(url="/clani", status_code=302)

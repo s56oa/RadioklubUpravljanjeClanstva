@@ -3,6 +3,7 @@
 Podprti načini SMTP: starttls (port 587), ssl (port 465), plain (port 25).
 """
 import smtplib
+import ssl
 from email import encoders
 from email.mime.base import MIMEBase
 from email.mime.image import MIMEImage
@@ -150,7 +151,7 @@ def posli_email(
     geslo = smtp_nastavitve["geslo"]
 
     if nacin == "ssl":
-        with smtplib.SMTP_SSL(host, port, timeout=_SMTP_TIMEOUT) as server:
+        with smtplib.SMTP_SSL(host, port, timeout=_SMTP_TIMEOUT, context=ssl.create_default_context()) as server:
             if uporabnik:
                 server.login(uporabnik, geslo)
             server.send_message(send_msg)
@@ -162,7 +163,7 @@ def posli_email(
     else:  # starttls (privzeto)
         with smtplib.SMTP(host, port, timeout=_SMTP_TIMEOUT) as server:
             server.ehlo()
-            server.starttls()
+            server.starttls(context=ssl.create_default_context())
             server.ehlo()
             if uporabnik:
                 server.login(uporabnik, geslo)

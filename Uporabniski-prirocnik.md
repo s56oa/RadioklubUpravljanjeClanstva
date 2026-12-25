@@ -67,7 +67,7 @@ Aplikacija deluje v brskalniku. Ne zahteva namestitve posebne programske opreme 
 2. Vnesite **uporabniško ime** in **geslo**.
 3. Kliknite **Prijava**.
 
-Ob napačnih podatkih se prikaže sporočilo o napaki. Po 10 zaporednih neuspešnih poskusih z istega naslova je prijava blokirana za 15 minut.
+Po menjavi ali ponastavitvi gesla je uporabnik odjavljen na vseh drugih napravah. Ob napačnih podatkih se prikaže sporočilo o napaki. Po 10 zaporednih neuspešnih poskusih z istega naslova je prijava blokirana za 15 minut.
 
 ### Temna in svetla tema
 
