@@ -16,12 +16,12 @@ python3 -m uvicorn app.main:app --host 0.0.0.0 --port 8000
 python3 -m pip install -r requirements-dev.txt
 python3 -m pip check
 python3 -m pytest tests/ -q -W error::DeprecationWarning
-# Preverjeno 23. 12. 2026 – 209 uspešnih testov brez opozoril
+# Preverjeno 25. 12. 2026 – 209 uspešnih testov brez opozoril
 ```
 
 ## Arhitektura
 
-- **Backend:** FastAPI + Jinja2 (SSR), Python 3.12
+- **Backend:** FastAPI + Jinja2 (SSR), Python 3.14
 - **Baza:** SQLite (`data/clanstvo.db`), SQLAlchemy ORM, Alembic migracije
 - **Frontend:** Bootstrap 5.3 + DataTables + Bootstrap Icons (CDN), Chart.js (dashboard)
 - **Auth:** SessionMiddleware + bcrypt + pyotp (TOTP 2FA); `UserValidationMiddleware` vsako zahtevo preveri uporabnika proti bazi
@@ -73,6 +73,9 @@ Vsi CDN `<script>`/`<link>` morajo imeti `integrity="sha384-…" crossorigin="an
 request.session["kljuc"] = vrednost          # POST handler
 vrednost = request.session.pop("kljuc", None) # GET handler
 ```
+
+### 8. Odvisnosti
+Urejaj samo `requirements*.in`; `requirements*.txt` (različice + kontrolne vsote) ustvari `uv pip compile` – ukaza sta v `Tehnicna-dokumentacija.md`, »Posodabljanje odvisnosti«.
 
 ## Znani technical debt
 

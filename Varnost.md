@@ -213,13 +213,9 @@ Ob prikazu nastavitev strežnik iz podatkov za predlogo odstrani shranjeno geslo
 - `_generiraj_geslo(16)` v `app/routers/uporabniki.py`: 16 znakov, mali+veliki+številke+posebni (`!@#$%*-_+?`).
 - Garantirano vsaj po en znak iz vsake kategorije (Fisher-Yates mešanje).
 
-#### N5. Dependencies brez hash validacije
-- **Tveganje:** `requirements.txt` fiksira verzije, a brez `--hash` → napad na supply chain
-  z zamenjavo paketa ostane neodkrit.
-- **Ukrep:** Redno zagnati `pip-audit` za preverjanje znanih ranljivosti:
-  ```bash
-  pip install pip-audit && pip-audit -r requirements.txt
-  ```
+#### N5. ~~Dependencies brez hash validacije~~ ✅ IMPLEMENTIRANO (v1.30)
+- `requirements.txt` vsebuje točne različice vseh paketov (tudi posrednih) in kontrolne vsote SHA-256; `pip` zavrne paket s spremenjeno vsebino.
+- Še vedno redno zaženite `pip-audit -r requirements.txt` za preverjanje znanih ranljivosti; posodobitve predlaga Dependabot.
 
 #### N6. ~~SQLite backup brez transakcijskega varovanja~~ ✅ IMPLEMENTIRANO (v1.29)
 - `backup_db` uporablja SQLite Online Backup API (`sqlite3.Connection.backup()`) v začasno datoteko – konsistenten posnetek ne glede na journal način; pot iz `DATABASE_URL`.
@@ -286,7 +282,7 @@ Potrditev zahteva administratorsko vlogo, veljaven žeton CSRF in identifikator 
 2. **Lokalna ali VPN uporaba:** Ni potrebnih dodatnih ukrepov – promet ne zapusti zaupljivega omrežja
 3. **Pred javnim dostopom:** HTTPS + HSTS na reverse proxy-u (Synology ali Nginx) – brez sprememb kode (V1)
 4. **Priporočeno za vse uporabniške račune:** Aktivirati 2FA prek Moj profil → Aktiviraj 2FA (posebej za admin)
-5. **Operativno:** Redni `pip-audit`; periodično čiščenje audit loga (N2, N5)
+5. **Operativno:** Redni `pip-audit`; periodično čiščenje audit loga (N2)
 
 ---
 

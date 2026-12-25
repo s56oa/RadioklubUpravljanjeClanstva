@@ -14,19 +14,53 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
-          python-version: '3.12'   # enako kot v Dockerfile
+          python-version: '3.14'   # enako kot v Dockerfile
           cache: pip
           cache-dependency-path: requirements*.txt
 
       - name: Install dependencies
-        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+        run: python -m pip install -r requirements-dev.txt
 
       - name: Run tests
         run: python -m pytest tests/ -v
+
+  docker-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build image
+        run: docker build -t clanstvo-test .
+
+      - name: Start container and open login page
+        run: |
+          docker run -d --name clanstvo-test -p 127.0.0.1:8000:8000 \
+            -e OKOLJE=produkcija \
+            -e SECRET_KEY="$(openssl rand -hex 32)" \
+            -e ADMIN_GESLO="Aa1!$(openssl rand -hex 16)" \
+            clanstvo-test
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/login | grep -q 'name="csrf_token"'; then
+              docker exec clanstvo-test python --version
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Aplikacija se ni zagnala"
+          exit 1
+
+      - name: Container logs
+        if: always()
+        run: docker logs clanstvo-test
