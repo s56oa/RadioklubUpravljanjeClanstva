@@ -122,7 +122,14 @@ function nastaviBarveGrafov() {
   Chart.defaults.color = style.getPropertyValue('--bs-secondary-color');
   Chart.defaults.borderColor = style.getPropertyValue('--bs-border-color');
   Chart.defaults.elements.arc.borderColor = style.getPropertyValue('--bs-body-bg');
-  Object.values(Chart.instances).forEach(chart => chart.update('none'));
+  Object.values(Chart.instances).forEach(chart => {
+    // Obstoječi grafi ohranijo barve osi, zato jih nastavimo tudi neposredno.
+    Object.values(chart.options.scales || {}).forEach(os => {
+      os.ticks.color = Chart.defaults.color;
+      os.grid.color = Chart.defaults.borderColor;
+    });
+    chart.update('none');
+  });
 }
 nastaviBarveGrafov();
 document.addEventListener('themechange', nastaviBarveGrafov);

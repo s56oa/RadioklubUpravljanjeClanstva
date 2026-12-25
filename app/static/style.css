@@ -158,6 +158,10 @@ code {
   border-color: #79b4ff;
 }
 
+[data-bs-theme="dark"] .form-check-input:not(:checked) {
+  border-color: #7f95b0;
+}
+
 [data-bs-theme="dark"] :is(.form-control, .form-select):disabled {
   background-color: var(--bs-secondary-bg);
   color: var(--bs-secondary-color);
