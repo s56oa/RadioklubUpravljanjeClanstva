@@ -7,7 +7,7 @@ Deluje v brskalniku, gostuje na Windows, Linux, Mac, Synology NAS ali Raspberry 
 
 ---
 
-Za zagon lokalnih sprememb sledite [navodilom za razvoj](#razvoj-in-lokalni-build). [Pregled sprememb](Izboljsave.md#neizdane-spremembe) vključuje temno temo, predlogo za uvoz članov in posodobitve odvisnosti.
+Za zagon lokalnih sprememb sledite [navodilom za razvoj](#razvoj-in-lokalni-build). [Pregled sprememb v 1.30](Izboljsave.md#različica-130) vključuje temno temo, predlogo za uvoz članov in posodobitve odvisnosti.
 
 ## Hitra namestitev z objavljeno sliko
 
@@ -118,7 +118,7 @@ docker compose ps
 
 ### Testi
 
-V ločeni razvojni kopiji s Pythonom 3.14 zaženite spodnje ukaze. `requirements-dev.txt` vključuje tudi odvisnosti aplikacije. Zadnji preverjeni zagon je uspešno opravil vseh 253 testov brez opozoril.
+V ločeni razvojni kopiji s Pythonom 3.14 zaženite spodnje ukaze. `requirements-dev.txt` vključuje tudi odvisnosti aplikacije. Zadnji preverjeni zagon je uspešno opravil vseh 257 testov brez opozoril.
 
 ```bash
 python -m pip install -r requirements-dev.txt

@@ -1,20 +1,21 @@
 # Analiza izboljšav – Radio klub Člani – Upravljanje Članstva
 
-## Neizdane spremembe
+## Različica 1.30
 
-Stanje delovne kopije 23. 12. 2026 po različici 1.29.
+Izdaja 25. 12. 2026. Temno temo, predlogo za uvoz in več popravkov uvoza je prispeval Luka Hrvatin ([s53cl](https://github.com/s53cl)).
 
 - **Vmesnik.** Svetla in temna tema, ki privzeto sledi nastavitvi naprave, ter ročni preklop pri prijavi, 2FA in v navigaciji. Grafi sledijo izbiri. Nastavljivi seznami prikazujejo od tri do pet vrstic.
 - **Uvoz.** Predloga XLSX z nastavljivimi naslovi in ločenim vzorcem. Predogledi so vezani na sejo in vrsto uvoza. Program preskoči ponovitve članov v isti datoteki, pojasni napake pri branju in ohrani prikaz nastavitev stolpcev.
 - **Gesla.** Obrazec za nastavitve omogoča menjavo in izrecni izbris gesla SMTP. Prijava podpira obstoječa gesla po prehodu na bcrypt 5.1.0.
 - **Modernizacija.** Python 3.14, Bootstrap 5.3.9, Bootstrap Icons 1.13.2, Chart.js 4.6.4, DataTables 2.3.8, Responsive 3.0.8, jQuery 3.8.0 in novejši GitHub Actions. Vse odvisnosti so pripete s kontrolnimi vsotami, posodobitve predlaga Dependabot, Docker slika se pred objavo poskusno zažene.
-- **Odvisnosti in testi.** Posodobljeni so FastAPI, Starlette, Uvicorn, SQLAlchemy, bcrypt, python-multipart, aiofiles, HTTPX in razvojne odvisnosti. Štirje novi testi pokrivajo uvoz, nastavitve SMTP in mejo dolžine gesel. [Rezultati in zagon vseh 253 testov](Tehnicna-dokumentacija.md#12-testi)
+- **Odvisnosti in testi.** Posodobljeni so FastAPI, Starlette, Uvicorn, SQLAlchemy, bcrypt, python-multipart, aiofiles, HTTPX in razvojne odvisnosti. Štirje novi testi pokrivajo uvoz, nastavitve SMTP in mejo dolžine gesel. [Rezultati in zagon vseh 257 testov](Tehnicna-dokumentacija.md#12-testi)
 
 - **Pregled kode.** Popravljene napake:
   - Uvoz plačil: referenca se bere po predlogi iz nastavitev (prej je lahko plačilo dobil napačen član), soimenjaki se preskočijo, ponovljena vrstica ne podvoji plačila, prazen znesek ne izbriše vpisanega.
   - Uvoz: datumi RD v obliki `15.06.2030`, datumske celice AKOS, datoteke drugih programov, ponovni uvoz lastnega izvoza z e-naslovi.
   - Izvoz: v prijavo ZRS so vključeni tudi naknadno dodani tipi članstva; posebni znaki in besedilo z `=` ne pokvarijo izvoza.
   - Dnevnik `data/app.log` po zagonu spet beleži opozorila in napake; vzdrževalni skripti sta v Docker sliki.
+  - Administratorski meni je viden tudi na članski kartici in v profilu.
   - Iskanje ne razlikuje velikosti črk Č, Š in Ž; število neplačnikov šteje samo aktivne člane; zneski z decimalno vejico; privzeta referenca UPN je povsod enaka; ime kluba v besedilu e-pošte.
 
 - **Varnostni pregled.** Menjava gesla odjavi ostale seje, nalaganje datotek brez prijave se zavrne takoj, SMTP preveri potrdilo strežnika. Po nadgradnji se morajo vsi uporabniki enkrat znova prijaviti. Poštni strežnik s samopodpisanim ali neujemajočim se potrdilom ne bo več deloval; uporabite ime strežnika, na katero se glasi potrdilo.
@@ -102,6 +103,7 @@ Stanje delovne kopije 23. 12. 2026 po različici 1.29.
 | Varnostni popravki (security review) | ✅ | v1.27 | **C1:** CSRF token dodan v obrazec za brisanje uporabnika (bug: brisanje ni delovalo). **H1:** Odjava GET→POST+CSRF (preprečitev prisilne odjave). **H2:** Rate limiting razširjen na `/profil/geslo`, `/profil/2fa-potrdi`, `/profil/2fa-onemogoči`. **H3:** Per-username lockout: `login_poskusi` dobi stolpec `uporabnisko_ime`; Alembic 009; nov modul `app/rate_limit.py`. 7 novih testov (166 skupaj) |
 | Nadgradnja varnostnih odvisnosti | ✅ | v1.28 | python-multipart 0.0.22→0.0.27 (DoS fix, Dependabot #8); pytest 8.3.4→9.0.3 (tmpdir fix, Dependabot #7, dev only) |
 | Celovit code + security review (2026-09-17) | ✅ | v1.29 | **Varnost:** shranjeni XSS v JS atributih (`onsubmit="confirm('…{{ x }}')"`) → `data-confirm` + globalni handler; CSP z nonce + SRI za vse CDN vire; `UserValidationMiddleware` (deaktiviran/izbrisan uporabnik takoj odjavljen, sprememba vloge takoj velja); SMTP timeout 30 s + `run_in_threadpool`; admin ne more spremeniti lastne vloge/statusa; TOTP replay zaščita (`totp_zadnji_korak`); bcrypt tudi za neobstoječega uporabnika; produkcija zavrne privzeti SECRET_KEY/ADMIN_GESLO; brisanje skupin samo admin; audit log za reset gesla, skupine, ZRS/uvoz nastavitve. **Baza:** `PRAGMA foreign_keys=ON`, Alembic 010 (čiščenje sirot + `totp_zadnji_korak`), modeli usklajeni z migracijami. **Popravki:** ZRS izvoz s šumniki v oznaki (500), `leto` privzeto ob zahtevi, AKOS URL-kodiranje KZ, LIKE escape v `/clani/iskanje`, značke tipov v seznamu, backup DB prek SQLite backup API. **Odvisnosti:** fastapi 0.141.1, starlette 1.6.0, python-multipart 0.0.32, uvicorn 0.53.0 (9 Dependabot alertov). **Testi:** conftest izoliran od `data/clanstvo.db`, 39 novih testov (205 skupaj), odstranjeni tavtološki asserti |
+| Temna tema, predloga za uvoz, Python 3.14, pregled kode in varnosti | ✅ | v1.30 | Podrobnosti: [Različica 1.30](#različica-130) |
 
 ---
 

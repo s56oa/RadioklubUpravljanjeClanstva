@@ -411,3 +411,23 @@ def test_smtp_preveri_potrdilo_streznika(db, monkeypatch, nacin):
     email.posli_email(_clan(db, elektronska_posta="a@example.org"), "Z", "T", 2026,
                       {"host": "h", "port": 1, "nacin": nacin, "uporabnik": "", "geslo": "", "od": "k@example.org"}, db)
     assert konteksti[-1].verify_mode == ssl.CERT_REQUIRED and konteksti[-1].check_hostname
+
+
+# --- Meni -------------------------------------------------------------------
+
+ADMIN_POVEZAVE = [f'class="nav-link " href="/{p}"' for p in ("uporabniki", "nastavitve", "audit")]
+
+
+@pytest.mark.parametrize("pot", ["/clani/{id}/kartica", "/profil", "/profil/2fa-nastavi"])
+def test_administratorski_meni_je_na_vseh_straneh(admin, db, pot):
+    stran = admin.get(pot.format(id=_clan(db).id)).text
+    assert all(p in stran for p in ADMIN_POVEZAVE)
+
+
+def test_bralec_nima_administratorskega_menija(admin, db):
+    db.add(Uporabnik(uporabnisko_ime="bralec", geslo_hash=hash_geslo(GESLO), vloga="bralec", aktiven=True))
+    db.commit()
+    seja = _seja(admin, "bralec")
+    for pot in ("/profil", "/clani"):
+        stran = seja.get(pot).text
+        assert "Moj profil" in stran and not any(p in stran for p in ADMIN_POVEZAVE)
