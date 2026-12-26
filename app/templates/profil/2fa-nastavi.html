@@ -49,8 +49,8 @@
   <form method="post" action="/profil/2fa-potrdi">
     <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
     <div class="mb-3">
-      <label class="form-label fw-semibold">Potrditvena koda <span class="text-danger">*</span></label>
-      <input type="text" name="koda" class="form-control form-control-lg text-center font-monospace"
+      <label for="otp-code" class="form-label fw-semibold">Potrditvena koda <span class="text-danger">*</span></label>
+      <input type="text" id="otp-code" name="koda" class="form-control form-control-lg text-center font-monospace"
              required autofocus inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7"
              placeholder="000000" autocomplete="one-time-code" style="letter-spacing:.2em; max-width:200px;">
       <div class="form-text">Vnesite 6-mestno kodo iz vaše aplikacije.</div>
