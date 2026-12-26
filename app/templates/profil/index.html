@@ -158,8 +158,8 @@
         <form method="post" action="/profil/2fa-onemogoči" class="d-flex gap-2 align-items-end flex-wrap">
           <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
           <div>
-            <label class="form-label mb-1 small">Koda za potrditev</label>
-            <input type="text" name="koda" class="form-control form-control-sm font-monospace"
+            <label for="otp-code" class="form-label mb-1 small">Koda za potrditev</label>
+            <input type="text" id="otp-code" name="koda" class="form-control form-control-sm font-monospace"
                    required inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7"
                    placeholder="000000" autocomplete="one-time-code" style="width:120px;">
           </div>

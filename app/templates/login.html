@@ -28,17 +28,19 @@
       <form method="post" action="/login">
         <input type="hidden" name="csrf_token" value="{{ csrf_token(request) }}">
         <div class="mb-3">
-          <label class="form-label">Uporabniško ime</label>
+          <label for="username" class="form-label">Uporabniško ime</label>
           <div class="input-group">
             <span class="input-group-text"><i class="bi bi-person"></i></span>
-            <input type="text" name="uporabnisko_ime" class="form-control" required autofocus>
+            <input type="text" id="username" name="uporabnisko_ime" class="form-control"
+                   autocomplete="username" required autofocus>
           </div>
         </div>
         <div class="mb-3">
-          <label class="form-label">Geslo</label>
+          <label for="password" class="form-label">Geslo</label>
           <div class="input-group">
             <span class="input-group-text"><i class="bi bi-lock"></i></span>
-            <input type="password" name="geslo" class="form-control" required>
+            <input type="password" id="password" name="geslo" class="form-control"
+                   autocomplete="current-password" required>
           </div>
         </div>
         <button type="submit" class="btn btn-primary w-100">
